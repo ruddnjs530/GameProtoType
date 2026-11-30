@@ -7,20 +7,12 @@ public class PortalObject : MonoBehaviour
 {
     [SerializeField] private GameObject e;
     private bool isTransitioning = false;
-    List<GameObject> drones;
 
     private void OnTriggerStay(Collider other)
     {
         if (other.CompareTag("Player") && Input.GetKey(KeyCode.E) && !isTransitioning)
         {
             isTransitioning = true;
-            //Player player = other.GetComponent<Player>();
-            //GameObject canvas = GameObject.Find("Canvas");
-            //Inventory inventory = canvas.GetComponentInChildren<Inventory>();
-            //drones = GameManager.Instance.drones;
-
-            //GameManager.Instance.SavePlayerStatus(player, FindObjectOfType<Inventory>(), drones);
-
             // HP·돈·인벤토리는 Player·Inventory·GameManager가 씬을 넘어 유지되므로 세이브 파일을 거칠 필요가 없다.
             // 예전에는 여기서 저장·로드를 해서 포탈을 탈 때마다 사용자 세이브가 덮어써졌다.
             SceneManager.sceneLoaded += OnSceneLoaded;

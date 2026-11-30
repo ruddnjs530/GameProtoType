@@ -13,9 +13,7 @@ public class GameManager : MonoBehaviour
     public bool canPlayerMove = true; // 플레이어 이동 가능 여부
     public bool isOpenInventory = false; // 인벤토리 열림 상태
     public bool isMenuOpen = false; // 메뉴 열림 상태
-    public bool isEnemyWave = false; // 적 웨이브 진행 중 여부
     public bool isPlayerAlive = true; // 플레이어 생존 여부
-    public bool isGameClear = false; // 게임 클리어 여부
 
     [Header("Player Stats")]
     public int money = 0; // 보유 자금
@@ -23,8 +21,6 @@ public class GameManager : MonoBehaviour
 
     [Header("Effects")]
     [SerializeField] private ParticleSystem hitParticle; // 피격 효과
-
-    public PlayerStatus playerStatus;
 
     [SerializeField] private float gameOverDelay = 3.0f; // 사망 애니메이션을 보여 준 뒤 게임오버 씬으로 넘어가는 시간
     [SerializeField] private float clearDelay = 3.0f; // 보스 사망 연출을 보여 준 뒤 클리어 씬으로 넘어가는 시간
@@ -139,23 +135,6 @@ public class GameManager : MonoBehaviour
         {
             Cursor.lockState = CursorLockMode.Locked;
             canPlayerMove = true;
-        }
-    }
-
-    public void SavePlayerStatus(Player player, Inventory inventory)
-    {
-        List<InventoryItem> inventoryItems = inventory.GetItems();
-        playerStatus = new PlayerStatus(player.GetHP(), player.GetMaxHP(), money, inventoryItems);
-    }
-
-    public void LoadPlayerStatus(Player player, Inventory inventory, PlayerStatus playerStatus)
-    {
-        if (playerStatus != null)
-        {
-            player.SetHP(playerStatus.currentHP);
-            player.SetMaxHP(playerStatus.maxHP);
-            money = playerStatus.money;
-            inventory.SetItems(playerStatus.inventoryItems);
         }
     }
 

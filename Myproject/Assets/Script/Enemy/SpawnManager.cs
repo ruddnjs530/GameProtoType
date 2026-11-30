@@ -26,7 +26,6 @@ public class SpawnManager : MonoBehaviour
 
     [Header("Drone Settings")]
     [SerializeField] private GameObject dronePrefab; // 드론 프리팹
-    public List<GameObject> drones = new List<GameObject>();
     private int droneCount = 0;
 
     [Header("Boss Settings")]

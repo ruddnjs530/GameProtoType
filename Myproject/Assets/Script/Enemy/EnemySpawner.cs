@@ -8,12 +8,7 @@ public class EnemySpawner : MonoBehaviour
 
     [SerializeField] Transform[] enemySpawnPoints;
 
-    [SerializeField] Transform[] enemyWaveSpawnPoints;
-
     int enemyCount = 20; 
-
-    [SerializeField] Transform portal;
-    [SerializeField] BossEnemy boss;
 
     int enemyIdCounter = 0;
 
@@ -21,20 +16,6 @@ public class EnemySpawner : MonoBehaviour
     void Start()
     {
         SpawnEnemy(enemySpawnPoints);
-    }
-
-    // Update is called once per frame
-    void Update()
-    {
-        if (GameManager.Instance.isEnemyWave)
-        {
-            Debug.Log("is enemy wave");
-            //enemyCount *= 2;
-            // SpawnEnemy(enemyWaveSpawnPoints, 50f);
-            GameManager.Instance.isEnemyWave = false;
-
-            SpawnBoss();
-        }
     }
 
     void SpawnEnemy(Transform[] spawnPoints, float radius = 30f)
@@ -51,12 +32,5 @@ public class EnemySpawner : MonoBehaviour
             newEnemy.EnemyID = enemyIdCounter++;
         }
         return;
-    }
-
-    void SpawnBoss()
-    {
-        Vector3 bossSpawnPoints = portal.position;
-        bossSpawnPoints.y += 5;
-        Instantiate(boss, bossSpawnPoints, portal.rotation);
     }
 }

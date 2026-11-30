@@ -26,7 +26,6 @@ public class TimeCountDown : MonoBehaviour
 
             if (countdownTime <= 0f)
             {
-                GameManager.Instance.isGameClear = true;
                 countdownTime = 0f;
                 isCountingDown = false;
             }
