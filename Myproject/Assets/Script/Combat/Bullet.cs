@@ -24,8 +24,6 @@ public class Bullet : MonoBehaviour
             collision.gameObject.GetComponent<Enemy>().TakeDamage(GameManager.Instance.bulletDamage);
             collision.gameObject.GetComponent<Enemy>().LookAtDirection(-bulletDirection);
 
-            if (OnBulletHit == null) Debug.Log("null");
-
             OnBulletHit?.Invoke(cp.point);
         }
 
@@ -34,7 +32,6 @@ public class Bullet : MonoBehaviour
             ContactPoint cp = collision.contacts[0];
             collision.gameObject.GetComponent<BossEnemy>().TakeDamage(GameManager.Instance.bulletDamage);
 
-            if (OnBulletHit == null) Debug.Log("null");
             OnBulletHit?.Invoke(cp.point);
         }
 

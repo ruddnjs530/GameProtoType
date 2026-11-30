@@ -280,7 +280,6 @@ public class BossEnemy : MonoBehaviour
         anim.ResetTrigger("LaserAttack");
         anim.ResetTrigger("LevitationAttack");
         anim.CrossFadeInFixedTime(animationName, AttackAnimFade);
-        Debug.Log("PrepareForAttack " + anim.GetCurrentAnimatorStateInfo(0).IsName(animationName));
     }
 
     private void OnTriggerEnter(Collider other)
