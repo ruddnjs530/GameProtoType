@@ -54,9 +54,11 @@ public class Weapon : MonoBehaviour
         fireRateTimer += Time.deltaTime;
         // UI 열림뿐 아니라 경직·사망 상태에서도 쏘지 못하게 플레이어의 행동 가능 여부를 따른다.
         if (!player.CanAct) return false;
-        if (player.IsDashing) return false; // 대시 중에는 쏘지 않는다(Player도 대시 중에는 Attack 상태로 가지 않음)
+        // 대시 중에는 쏘지 않는다(Player도 대시 중에는 Attack 상태로 가지 않음).
+        // Shift를 누르고 있는지(IsRun)로 막지 않는다: Player는 Shift와 무관하게 Attack 상태로 가서 사격 모션만 나오고
+        // 총알은 안 나갔고, Shift+좌클릭을 함께 누르면 대시가 끝난 뒤에도 쏘지 못했다.
+        if (player.IsDashing) return false;
         if (fireRateTimer < fireRate) return false;
-        if (InputManager.Instance.IsRun) return false;
         if (InputManager.Instance.IsFire)
         {
             Vector3 lookDirection = new Vector3(Camera.main.transform.forward.x, 0, Camera.main.transform.forward.z).normalized;
