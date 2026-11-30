@@ -42,8 +42,26 @@ public class Enemy : MonoBehaviour
     public int EnemyID { get; set; } // 적 ID
     public bool IsDead => currentHP <= 0 || enemyState == EnemyState.Die;
 
+    // 감지는 트리거 대신 거리로 판정한다(EnemySenses 참고). 앞쪽은 멀리, 옆·뒤는 가까이에서만 알아챈다.
+    [Header("Senses")]
+    [SerializeField] protected float viewDistance = 15f; // 앞쪽 시야 거리
+    [SerializeField] protected float viewAngle = 140f; // 시야각(전체 각도)
+    [SerializeField] protected float nearRadius = 5f; // 방향과 관계없이 알아채는 거리
+    [SerializeField] protected float loseDistance = 20f; // 쫓던 대상을 놓치는 거리(시야 거리보다 길게)
+    [SerializeField] protected float attackRange = 4.5f; // 공격을 시작하는 거리
+    [SerializeField] protected float attackRangeMargin = 0.5f; // 공격 중이면 이만큼 더 멀어져야 공격을 멈춘다
+    [SerializeField] protected float senseInterval = 0.2f; // 새 대상을 찾는 주기(매 프레임 찾을 필요는 없다)
+    [SerializeField] private LayerMask playerMask; // 비어 있으면 Player 레이어를 쓴다
+
+    // 피격되면 시야와 관계없이 이 거리 안의 플레이어를 대상으로 삼는다(뒤에서 맞아도 반격하도록).
+    protected float AlertDistance => loseDistance;
+
+    protected Player targetPlayer;
+    protected bool inAttackRange;
+    private float nextSenseTime;
+    private static readonly Collider[] senseBuffer = new Collider[8];
+
     [Header("Combat Settings")]
-    public bool canAttack = true; // 공격 가능 여부
     [SerializeField] public float attackTimer = 0.0f;
     protected float attackRate = 2.0f; // 공격 주기
 
@@ -59,7 +77,6 @@ public class Enemy : MonoBehaviour
     [SerializeField] protected Transform enemyBody; // 적 모델
     public Transform EnemyBody { get { return enemyBody; } }
 
-    protected bool isSeePlayer = false; // 플레이어 발견 여부
     protected Animator anim; // 애니메이터
 
     public delegate void EnemyDied(Enemy enemy);
@@ -77,11 +94,80 @@ public class Enemy : MonoBehaviour
 
         healthBar = new HealthBar(hpBar, MaxHP, true);
         healthBar.Hide();
+
+        if (playerMask == 0) playerMask = LayerMask.GetMask("Player");
+        // 적이 한꺼번에 생성되어도 같은 프레임에 몰려서 찾지 않도록 첫 탐색 시점을 ID로 나눈다(랜덤 대신 결정적인 값).
+        nextSenseTime = Time.time + (Mathf.Abs(EnemyID) % 5) * (senseInterval / 5f);
+    }
+
+    /// <summary>
+    /// 대상 유지·해제, 새 대상 탐색, 공격 범위를 갱신한다. 상태 머신은 이 결과만 읽는다.
+    /// </summary>
+    private void UpdateSenses()
+    {
+        if (targetPlayer != null)
+        {
+            // 대상이 죽었거나(파괴 포함) 너무 멀어지면 놓친다. 트리거와 달리 Exit 이벤트를 기다리지 않는다.
+            if (!targetPlayer.IsAlive || !EnemySenses.ShouldKeepTarget(transform.position, targetPlayer.transform.position, loseDistance))
+                ClearTarget();
+        }
+
+        if (targetPlayer == null && Time.time >= nextSenseTime)
+        {
+            nextSenseTime = Time.time + senseInterval;
+            Player found = FindPlayer(Mathf.Max(viewDistance, nearRadius), true);
+            if (found != null) SetTarget(found);
+        }
+
+        inAttackRange = targetPlayer != null &&
+            EnemySenses.IsInAttackRange(transform.position, targetPlayer.transform.position, attackRange, enemyState == EnemyState.Attack, attackRangeMargin);
+    }
+
+    /// <summary>
+    /// radius 안의 살아 있는 플레이어 중 가장 가까운 대상을 찾는다. useSight가 true면 시야·근접 조건을 적용한다.
+    /// 플레이어가 여럿이어도(멀티플레이) 가장 가까운 대상을 고른다.
+    /// </summary>
+    private Player FindPlayer(float radius, bool useSight)
+    {
+        int count = Physics.OverlapSphereNonAlloc(transform.position, radius, senseBuffer, playerMask, QueryTriggerInteraction.Ignore);
+        Player nearest = null;
+        float nearestDistance = float.MaxValue;
+        for (int i = 0; i < count; i++)
+        {
+            Player player = senseBuffer[i].GetComponentInParent<Player>();
+            if (player == null || !player.IsAlive) continue;
+
+            Vector3 target = player.transform.position;
+            if (useSight && !EnemySenses.CanDetect(transform.position, transform.forward, target, viewDistance, viewAngle, nearRadius)) continue;
+
+            float distance = EnemySenses.HorizontalDistance(transform.position, target);
+            if (distance > radius) continue; // OverlapSphere는 3D 거리라 수평 거리로 다시 거른다
+            if (distance < nearestDistance)
+            {
+                nearest = player;
+                nearestDistance = distance;
+            }
+        }
+        return nearest;
+    }
+
+    private void SetTarget(Player player)
+    {
+        targetPlayer = player;
+        agentTarget = player.transform;
+    }
+
+    private void ClearTarget()
+    {
+        targetPlayer = null;
+        agentTarget = null;
     }
 
     // Update is called once per frame
     protected virtual void Update()
     {
+        if (enemyState != EnemyState.Die) UpdateSenses();
+
         switch (enemyState)
         {
             case EnemyState.Idle:
@@ -90,7 +176,7 @@ public class Enemy : MonoBehaviour
                     enemyState = EnemyState.Die;
                     break;
                 }
-                else if (isSeePlayer)
+                else if (targetPlayer != null)
                 {
                     enemyState = EnemyState.Chase;
                     break;
@@ -110,7 +196,7 @@ public class Enemy : MonoBehaviour
                     enemyState = EnemyState.Die;
                     break;
                 }
-                else if (isSeePlayer)
+                else if (targetPlayer != null)
                 {
                     enemyState = EnemyState.Chase;
                     break;
@@ -129,14 +215,14 @@ public class Enemy : MonoBehaviour
 
             case EnemyState.Chase:
                 if (currentHP <= 0) enemyState = EnemyState.Die;
-                else if (canAttack)
+                else if (inAttackRange)
                 {
                     anim.SetBool("Chase", false);
                     agent.isStopped = true;
                     enemyState = EnemyState.Attack;
                     break;
                 }
-                else if (!isSeePlayer)
+                else if (targetPlayer == null)
                 {
                     anim.SetBool("Chase", false);
                     enemyState = EnemyState.Idle;
@@ -152,11 +238,12 @@ public class Enemy : MonoBehaviour
                     enemyState = EnemyState.Die;
                     break;
                 }
-                else if (!canAttack)
+                else if (!inAttackRange)
                 {
+                    // 대상이 공격 범위만 벗어났으면 바로 다시 쫓고, 놓쳤으면 Idle로 돌아간다.
                     agent.isStopped = false;
                     anim.ResetTrigger("Attack");
-                    enemyState = EnemyState.Idle;
+                    enemyState = targetPlayer != null ? EnemyState.Chase : EnemyState.Idle;
                     break;
                 }
                 Attack();
@@ -196,6 +283,13 @@ public class Enemy : MonoBehaviour
         {
             if (currentCoroutine != null) StopCoroutine(currentCoroutine);
             currentCoroutine = StartCoroutine(healthBar.ShowAndHide()); // 오타 수정: ShwoAndHide -> ShowAndHide
+        }
+
+        // 맞으면 시야 밖(뒤·옆)이어도 가까운 플레이어를 대상으로 삼는다. 터렛·드론에 맞은 경우에도 주변 플레이어에게 반응한다.
+        if (targetPlayer == null && currentHP > 0)
+        {
+            Player attacker = FindPlayer(AlertDistance, false);
+            if (attacker != null) SetTarget(attacker);
         }
     }
 
@@ -243,11 +337,43 @@ public class Enemy : MonoBehaviour
         Destroy(gameObject);
     }
 
+    // 트리거 콜라이더를 없애 씬에서 범위가 보이지 않으므로, 선택했을 때 감지·놓침·공격 범위를 그려 조정할 수 있게 한다.
+    private void OnDrawGizmosSelected()
+    {
+        Vector3 center = transform.position;
+        Vector3 forward = transform.forward; forward.y = 0f;
+        if (forward.sqrMagnitude < 0.0001f) forward = Vector3.forward;
+        forward.Normalize();
+
+        // 시야(부채꼴)
+        Gizmos.color = Color.yellow;
+        float half = viewAngle * 0.5f;
+        Vector3 prev = center + Quaternion.Euler(0f, -half, 0f) * forward * viewDistance;
+        Gizmos.DrawLine(center, prev);
+        const int segments = 24;
+        for (int i = 1; i <= segments; i++)
+        {
+            float angle = -half + viewAngle * i / segments;
+            Vector3 next = center + Quaternion.Euler(0f, angle, 0f) * forward * viewDistance;
+            Gizmos.DrawLine(prev, next);
+            prev = next;
+        }
+        Gizmos.DrawLine(center, prev);
+
+        Gizmos.color = Color.cyan;
+        Gizmos.DrawWireSphere(center, nearRadius); // 근접 감지
+        Gizmos.color = Color.gray;
+        Gizmos.DrawWireSphere(center, loseDistance); // 놓치는 거리
+        Gizmos.color = Color.red;
+        Gizmos.DrawWireSphere(center, attackRange); // 공격 거리
+    }
+
     public void LookAtDirection(Vector3 direction)
     {
         Quaternion lookRotation = Quaternion.LookRotation(direction);
         transform.rotation = lookRotation;
-        enemyState = EnemyState.Chase;
+        // 예전에는 여기서 상태를 Chase로 바꿨지만 대상이 없어 쫓지 못했다(사망 상태를 덮어쓸 수도 있었다).
+        // 추적 여부는 TakeDamage에서 대상을 정하고 상태 머신이 판단한다.
     }
 }
 

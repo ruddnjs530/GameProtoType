@@ -30,27 +30,9 @@ public class NormalEnemy : Enemy
             animatorStateInfo = anim.GetCurrentAnimatorStateInfo(0);
             if (animatorStateInfo.IsName("Attack01") || animatorStateInfo.normalizedTime > attackTiming)
             {
-                agentTarget.gameObject.GetComponent<Player>().TakeDamage(attackDamage);
+                targetPlayer.TakeDamage(attackDamage);
                 attackTimer = 0f;
             }
-        }
-    }
-
-    private void OnTriggerEnter(Collider other) 
-    {
-        if (other.CompareTag("Player"))
-        {
-            agentTarget = other.transform;
-            isSeePlayer = true;
-        }
-    }
-
-    private void OnTriggerExit(Collider other)
-    {
-        if (other.CompareTag("Player"))
-        {
-            isSeePlayer = false;
-            agentTarget = null;
         }
     }
 

@@ -66,29 +66,12 @@ public class FlyingEnemy : Enemy
 
     private void Shoot() // animation event
     {
-        if (!agentTarget && !base.canAttack) return;
+        // 애니메이션 이벤트라 대상을 놓친 뒤에도 불릴 수 있다. 대상이 없으면 쏘지 않는다.
+        if (agentTarget == null) return;
         Quaternion bulletRotation = Quaternion.Euler(0f, 0f, -45f); // 탄환 회전값 매직넘버 (-45도) 유지 (추후 수정 필요시 변수화)
         GameObject currentBullet = Instantiate(bulletPrefab, shotPos.position, bulletRotation);
         Rigidbody rb = currentBullet.GetComponent<Rigidbody>();
         rb.AddForce(shotPos.forward * bulletSpeed, ForceMode.Impulse);
-    }
-
-    private void OnTriggerEnter(Collider other)
-    {
-        if (other.CompareTag("Player"))
-        {
-            agentTarget = other.transform;
-            isSeePlayer = true;
-        }
-    }
-
-    private void OnTriggerExit(Collider other)
-    {
-        if (other.CompareTag("Player"))
-        {
-            isSeePlayer = false;
-            agentTarget = null;
-        }
     }
 
     protected override void Die()
