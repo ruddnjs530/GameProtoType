@@ -55,8 +55,11 @@ public class Enemy : MonoBehaviour
     [SerializeField] private LayerMask playerMask; // 비어 있으면 Player 레이어를 쓴다
     [SerializeField] protected float aggroDuration = 5f; // 맞은 뒤 거리와 관계없이 쫓는 시간(다시 맞으면 연장)
     [SerializeField] protected float bodyTurnSpeed = 8f; // 추적·배회 중 몸을 돌리는 빠르기
-    // 맞으면 이 시간 동안 멈춘다. 다시 맞으면 연장되므로 연사 간격(0.12초)보다 길면 계속 쏘는 동안 멈춰 있다.
-    [SerializeField] protected float hitStunDuration = 0.3f;
+    // 맞으면 이 시간 동안 멈칫한다.
+    [SerializeField] protected float hitStunDuration = 0.2f;
+    // 경직이 끝난 뒤 이 시간 동안은 다시 경직되지 않는다. 연사(0.12초 간격)로 계속 맞혀도 완전히 멈추지 않고
+    // 다가오게 하기 위함이다(기본값이면 1초 중 0.2초만 멈춤). 0이면 맞을 때마다 멈춘다.
+    [SerializeField] protected float hitStunCooldown = 0.8f;
 
     // 피격되면 시야와 관계없이 이 거리 안의 플레이어를 대상으로 삼는다(뒤에서 맞아도 반격하도록).
     protected float AlertDistance => loseDistance;
@@ -66,6 +69,7 @@ public class Enemy : MonoBehaviour
     private float nextSenseTime;
     private float aggroUntil;
     private float hitStunUntil;
+    private float hitStunImmuneUntil;
     private static readonly Collider[] senseBuffer = new Collider[8];
 
     [Header("Combat Settings")]
@@ -362,9 +366,11 @@ public class Enemy : MonoBehaviour
     private void EnterHitStun()
     {
         if (enemyState == EnemyState.Die || hitStunDuration <= 0f) return;
+        // 경직 중이거나 면역 시간에는 무시한다. 경직 중에 맞을 때마다 연장하면 연사로 계속 묶여 버린다.
+        if (enemyState == EnemyState.Hit || Time.time < hitStunImmuneUntil) return;
 
         hitStunUntil = Time.time + hitStunDuration;
-        if (enemyState == EnemyState.Hit) return; // 경직 중에 다시 맞으면 시간만 연장
+        hitStunImmuneUntil = hitStunUntil + hitStunCooldown;
 
         agent.isStopped = true;
         agent.velocity = Vector3.zero; // isStopped만으로는 감속하며 미끄러진다
