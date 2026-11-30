@@ -12,7 +12,7 @@ public class DamageText : MonoBehaviour
     Color alpha;
     public int damage;
 
-    GameObject cam;
+    Transform cam;
     // Start is called before the first frame update
     void Start()
     {
@@ -25,7 +25,8 @@ public class DamageText : MonoBehaviour
         alpha = text.color;
         Invoke("DestroyText", destroyTime);
 
-        cam = GameObject.Find("Main Camera");
+        // 오브젝트 이름 대신 MainCamera 태그로 찾는다. 이름이 바뀌어도 깨지지 않는다.
+        cam = Camera.main.transform;
     }
 
     // Update is called once per frame
@@ -36,7 +37,7 @@ public class DamageText : MonoBehaviour
         alpha.a = Mathf.Lerp(alpha.a, 0, Time.deltaTime * alphaSpeed);
         text.color = alpha;
 
-        transform.rotation = cam.transform.rotation;
+        transform.rotation = cam.rotation;
     }
 
     void DestroyText()

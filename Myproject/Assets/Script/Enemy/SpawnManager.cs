@@ -46,7 +46,7 @@ public class SpawnManager : MonoBehaviour
         }
     }
 
-    public void InitializeBoss()
+    public void InitializeBoss(Transform target)
     {
         // UIManager에서 Boss HP Bar 활성화
         UIManager.Instance.ShowBossHPBar(true);
@@ -60,6 +60,7 @@ public class SpawnManager : MonoBehaviour
             {
                 // UIManager를 통해 HP Bar 슬라이더 가져오기
                 bossComponent.SetHealthBar(UIManager.Instance.GetBossHPSlider());
+                bossComponent.SetTarget(target);
             }
         }
     }
@@ -77,7 +78,10 @@ public class SpawnManager : MonoBehaviour
         for (int i = 0; i < _droneCount; i++)
         {
             if (dronePrefab != null)
-                Instantiate(dronePrefab, player.transform.position, player.transform.rotation);
+            {
+                GameObject drone = Instantiate(dronePrefab, player.transform.position, player.transform.rotation);
+                drone.GetComponent<DroneObject>().SetTarget(player.transform);
+            }
         }
     }
 }
