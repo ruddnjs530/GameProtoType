@@ -87,6 +87,9 @@ public class Player : MonoBehaviour
     public bool IsStunned => Time.time < stunEndTime;
 
     /// <summary>이동·사격·대시가 가능한 상태인지. 무기 등 다른 컴포넌트도 이 값으로 판단한다.</summary>
+    /// <summary>살아 있는지. 적이 대상을 고르거나 놓칠 때 쓴다.</summary>
+    public bool IsAlive => playerState != PlayerState.Die;
+
     public bool CanAct => playerState != PlayerState.Die && !IsStunned && GameManager.Instance.canPlayerMove;
 
     /// <summary>대시 중인지. 대시 중에는 사격하지 않는다.</summary>

@@ -7,38 +7,13 @@ public class FlyingEnemy : Enemy
     [Header("Flying Enemy Settings")]
     [SerializeField] private int rewardMoney = 15; // 처치 시 보상금
     [SerializeField] private float bulletSpeed = 10f; // 총알 속도
-    [SerializeField] private float rotationThreshold = 0.1f; // 회전 보정 임계값
-    [SerializeField] private float rotationSmoothTime = 0.01f; // 회전 부드러움 정도
 
     [Header("References")]
     [SerializeField] private Transform shotPos; // 발사 위치
     [SerializeField] private GameObject bulletPrefab; // 총알 프리팹
 
-    private Quaternion originalRotation; // 초기 회전값
-
-    protected override void Start()
-    {
-        base.Start();
-
-        originalRotation = enemyBody.rotation;
-    }
-
-    protected override void Update()
-    {
-        base.Update();
-
-        // 원래 방향으로 복귀 로직
-        if (enemyState != EnemyState.Attack && Mathf.Abs(Mathf.DeltaAngle(enemyBody.rotation.eulerAngles.y, originalRotation.y)) > rotationThreshold)
-        {
-            Vector3 currentEulerAngles = enemyBody.rotation.eulerAngles;
-            Vector3 originalEulerAngles = originalRotation.eulerAngles;
-
-            float newY = Mathf.LerpAngle(currentEulerAngles.y, originalEulerAngles.y, rotationThreshold);
-
-            Quaternion newRotation = Quaternion.Euler(currentEulerAngles.x, newY, currentEulerAngles.z);
-            enemyBody.rotation = Quaternion.Slerp(transform.rotation, newRotation, Time.deltaTime * rotationSmoothTime);
-        }
-    }
+    // 몸 방향(추적 중 플레이어 쪽, 대상이 없으면 이동 방향)은 Enemy.UpdateBodyFacing이 처리한다.
+    // 예전의 "처음 방향으로 복귀" 로직은 쿼터니언 y 성분을 각도처럼 비교했고, 이동 방향과 무관한 쪽을 보게 했다.
 
     protected override void Attack()
     {
@@ -66,29 +41,12 @@ public class FlyingEnemy : Enemy
 
     private void Shoot() // animation event
     {
-        if (!agentTarget && !base.canAttack) return;
+        // 애니메이션 이벤트라 대상을 놓친 뒤에도 불릴 수 있다. 대상이 없으면 쏘지 않는다.
+        if (agentTarget == null) return;
         Quaternion bulletRotation = Quaternion.Euler(0f, 0f, -45f); // 탄환 회전값 매직넘버 (-45도) 유지 (추후 수정 필요시 변수화)
         GameObject currentBullet = Instantiate(bulletPrefab, shotPos.position, bulletRotation);
         Rigidbody rb = currentBullet.GetComponent<Rigidbody>();
         rb.AddForce(shotPos.forward * bulletSpeed, ForceMode.Impulse);
-    }
-
-    private void OnTriggerEnter(Collider other)
-    {
-        if (other.CompareTag("Player"))
-        {
-            agentTarget = other.transform;
-            isSeePlayer = true;
-        }
-    }
-
-    private void OnTriggerExit(Collider other)
-    {
-        if (other.CompareTag("Player"))
-        {
-            isSeePlayer = false;
-            agentTarget = null;
-        }
     }
 
     protected override void Die()
