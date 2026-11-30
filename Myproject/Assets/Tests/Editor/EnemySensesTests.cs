@@ -12,6 +12,7 @@ public class EnemySensesTests
 
     private MethodInfo canDetect;
     private MethodInfo shouldKeep;
+    private MethodInfo shouldKeepWithAggro;
     private MethodInfo inAttackRange;
 
     [SetUp]
@@ -19,7 +20,8 @@ public class EnemySensesTests
     {
         Type senses = Assembly.Load("Assembly-CSharp").GetType("EnemySenses", true);
         canDetect = senses.GetMethod("CanDetect", BindingFlags.Public | BindingFlags.Static);
-        shouldKeep = senses.GetMethod("ShouldKeepTarget", BindingFlags.Public | BindingFlags.Static);
+        shouldKeep = senses.GetMethod("ShouldKeepTarget", new[] { typeof(Vector3), typeof(Vector3), typeof(float) });
+        shouldKeepWithAggro = senses.GetMethod("ShouldKeepTarget", new[] { typeof(Vector3), typeof(Vector3), typeof(float), typeof(float), typeof(float) });
         inAttackRange = senses.GetMethod("IsInAttackRange", BindingFlags.Public | BindingFlags.Static);
     }
 
@@ -73,6 +75,18 @@ public class EnemySensesTests
     {
         Assert.IsTrue((bool)shouldKeep.Invoke(null, new object[] { Vector3.zero, new Vector3(0, 0, 19), 20f }));
         Assert.IsFalse((bool)shouldKeep.Invoke(null, new object[] { Vector3.zero, new Vector3(0, 0, 21), 20f }));
+    }
+
+    [Test]
+    public void KeepTarget_BeyondLoseDistance_WhileAggro()
+    {
+        Vector3 far = new Vector3(0, 0, 30);
+        // 피격 직후(now < aggroUntil)에는 놓치는 거리 밖이어도 유지
+        Assert.IsTrue((bool)shouldKeepWithAggro.Invoke(null, new object[] { Vector3.zero, far, 20f, 10f, 15f }));
+        // 시간이 지나면 거리 기준으로 놓침
+        Assert.IsFalse((bool)shouldKeepWithAggro.Invoke(null, new object[] { Vector3.zero, far, 20f, 16f, 15f }));
+        // 가까우면 시간과 관계없이 유지
+        Assert.IsTrue((bool)shouldKeepWithAggro.Invoke(null, new object[] { Vector3.zero, new Vector3(0, 0, 10), 20f, 16f, 15f }));
     }
 
     [Test]

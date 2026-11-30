@@ -40,6 +40,14 @@ public static class EnemySenses
     }
 
     /// <summary>
+    /// 피격 직후(now &lt; aggroUntil)에는 거리와 관계없이 쫓는다. 멀리서 맞아도 바로 포기하지 않게 하기 위함이다.
+    /// </summary>
+    public static bool ShouldKeepTarget(Vector3 self, Vector3 target, float loseDistance, float now, float aggroUntil)
+    {
+        return now < aggroUntil || ShouldKeepTarget(self, target, loseDistance);
+    }
+
+    /// <summary>
     /// 공격 범위 판정. 이미 공격 중이면 margin만큼 더 멀어져야 해제해 경계에서의 깜빡임을 막는다.
     /// </summary>
     public static bool IsInAttackRange(Vector3 self, Vector3 target, float attackRange, bool wasAttacking, float margin)

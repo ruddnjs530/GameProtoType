@@ -84,6 +84,8 @@ public class Weapon : MonoBehaviour
         for (int i = 0; i < bulletPerShot; i++)
         {
             GameObject currentBullet = Instantiate(bullet, barrelPos.position, Quaternion.LookRotation(aimDirection));
+            Bullet bulletComponent = currentBullet.GetComponent<Bullet>();
+            if (bulletComponent != null) bulletComponent.Owner = player;
             Rigidbody rb = currentBullet.GetComponent<Rigidbody>();
             rb.AddForce(aimDirection * bulletVelocity, ForceMode.Impulse);
         }

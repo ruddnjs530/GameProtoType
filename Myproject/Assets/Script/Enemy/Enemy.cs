@@ -52,6 +52,7 @@ public class Enemy : MonoBehaviour
     [SerializeField] protected float attackRangeMargin = 0.5f; // 공격 중이면 이만큼 더 멀어져야 공격을 멈춘다
     [SerializeField] protected float senseInterval = 0.2f; // 새 대상을 찾는 주기(매 프레임 찾을 필요는 없다)
     [SerializeField] private LayerMask playerMask; // 비어 있으면 Player 레이어를 쓴다
+    [SerializeField] protected float aggroDuration = 5f; // 맞은 뒤 거리와 관계없이 쫓는 시간(다시 맞으면 연장)
 
     // 피격되면 시야와 관계없이 이 거리 안의 플레이어를 대상으로 삼는다(뒤에서 맞아도 반격하도록).
     protected float AlertDistance => loseDistance;
@@ -59,6 +60,7 @@ public class Enemy : MonoBehaviour
     protected Player targetPlayer;
     protected bool inAttackRange;
     private float nextSenseTime;
+    private float aggroUntil;
     private static readonly Collider[] senseBuffer = new Collider[8];
 
     [Header("Combat Settings")]
@@ -108,7 +110,7 @@ public class Enemy : MonoBehaviour
         if (targetPlayer != null)
         {
             // 대상이 죽었거나(파괴 포함) 너무 멀어지면 놓친다. 트리거와 달리 Exit 이벤트를 기다리지 않는다.
-            if (!targetPlayer.IsAlive || !EnemySenses.ShouldKeepTarget(transform.position, targetPlayer.transform.position, loseDistance))
+            if (!targetPlayer.IsAlive || !EnemySenses.ShouldKeepTarget(transform.position, targetPlayer.transform.position, loseDistance, Time.time, aggroUntil))
                 ClearTarget();
         }
 
@@ -268,7 +270,8 @@ public class Enemy : MonoBehaviour
         }
     }
 
-    public void TakeDamage(int damage)
+    /// <param name="attacker">쏜 플레이어. 터렛·드론처럼 모르면 null.</param>
+    public void TakeDamage(int damage, Player attacker = null)
     {
         if (currentHP <= 0)
         {
@@ -285,11 +288,23 @@ public class Enemy : MonoBehaviour
             currentCoroutine = StartCoroutine(healthBar.ShowAndHide()); // 오타 수정: ShwoAndHide -> ShowAndHide
         }
 
-        // 맞으면 시야 밖(뒤·옆)이어도 가까운 플레이어를 대상으로 삼는다. 터렛·드론에 맞은 경우에도 주변 플레이어에게 반응한다.
-        if (targetPlayer == null && currentHP > 0)
+        if (currentHP <= 0) return;
+
+        if (attacker != null && attacker.IsAlive)
         {
-            Player attacker = FindPlayer(AlertDistance, false);
-            if (attacker != null) SetTarget(attacker);
+            // 쏜 플레이어를 거리와 관계없이 대상으로 삼는다. 예전에는 놓치는 거리 안의 플레이어만 찾아서,
+            // 그보다 멀리서 쏘면 몸만 돌렸다가 배회하며 원래 방향으로 돌아갔다.
+            if (targetPlayer == null || targetPlayer == attacker)
+            {
+                SetTarget(attacker);
+                aggroUntil = Time.time + aggroDuration;
+            }
+        }
+        else if (targetPlayer == null)
+        {
+            // 터렛·드론에 맞은 경우처럼 쏜 대상을 모르면 주변의 가장 가까운 플레이어에게 반응한다.
+            Player nearby = FindPlayer(AlertDistance, false);
+            if (nearby != null) SetTarget(nearby);
         }
     }
 

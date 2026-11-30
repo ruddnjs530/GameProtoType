@@ -8,6 +8,9 @@ public class Bullet : MonoBehaviour
    private  float destroyTime = 5f;
     private float timer;
 
+    /// <summary>쏜 플레이어. 적이 맞았을 때 반격 대상을 정한다. 터렛·드론 탄환은 null.</summary>
+    public Player Owner { get; set; }
+
     // Update is called once per frame
     private void Update()
     {
@@ -21,7 +24,7 @@ public class Bullet : MonoBehaviour
         {
             ContactPoint cp = collision.contacts[0];
             Vector3 bulletDirection = GetComponent<Rigidbody>().velocity.normalized;
-            collision.gameObject.GetComponent<Enemy>().TakeDamage(GameManager.Instance.bulletDamage);
+            collision.gameObject.GetComponent<Enemy>().TakeDamage(GameManager.Instance.bulletDamage, Owner);
             collision.gameObject.GetComponent<Enemy>().LookAtDirection(-bulletDirection);
 
             OnBulletHit?.Invoke(cp.point);

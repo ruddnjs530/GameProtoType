@@ -28,7 +28,8 @@ public class FlyingEnemy : Enemy
         base.Update();
 
         // 원래 방향으로 복귀 로직
-        if (enemyState != EnemyState.Attack && Mathf.Abs(Mathf.DeltaAngle(enemyBody.rotation.eulerAngles.y, originalRotation.y)) > rotationThreshold)
+        // 쫓는 중에도 원래 방향으로 몸을 돌려 대상을 등지는 문제가 있어, 대상이 없을 때만 복귀한다.
+        if (enemyState != EnemyState.Attack && targetPlayer == null && Mathf.Abs(Mathf.DeltaAngle(enemyBody.rotation.eulerAngles.y, originalRotation.y)) > rotationThreshold)
         {
             Vector3 currentEulerAngles = enemyBody.rotation.eulerAngles;
             Vector3 originalEulerAngles = originalRotation.eulerAngles;
