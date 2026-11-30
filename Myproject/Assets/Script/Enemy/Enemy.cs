@@ -53,6 +53,7 @@ public class Enemy : MonoBehaviour
     [SerializeField] protected float senseInterval = 0.2f; // 새 대상을 찾는 주기(매 프레임 찾을 필요는 없다)
     [SerializeField] private LayerMask playerMask; // 비어 있으면 Player 레이어를 쓴다
     [SerializeField] protected float aggroDuration = 5f; // 맞은 뒤 거리와 관계없이 쫓는 시간(다시 맞으면 연장)
+    [SerializeField] protected float bodyTurnSpeed = 8f; // 추적·배회 중 몸을 돌리는 빠르기
 
     // 피격되면 시야와 관계없이 이 거리 안의 플레이어를 대상으로 삼는다(뒤에서 맞아도 반격하도록).
     protected float AlertDistance => loseDistance;
@@ -264,10 +265,37 @@ public class Enemy : MonoBehaviour
                 break;
         }
 
+        UpdateBodyFacing();
+
         if (hpBar != null)
         {
             hpBar.value = currentHP / MaxHP;
         }
+    }
+
+    /// <summary>
+    /// 몸(enemyBody) 방향. 루트는 NavMeshAgent가 이동 방향으로 돌리고, 몸은 루트의 자식이다.
+    /// - 대상이 있으면(추적 중) 대상 쪽으로 수평 회전만 한다. 예전에는 공격할 때만 돌아봤다.
+    /// - 대상이 없으면 루트(이동 방향)에 맞춘다. 예전에는 공격 때 돌린 각도가 남아 다른 방향을 본 채 이동했다.
+    /// - 공격 중에는 각 적의 Attack()에서 LookAt으로 조준한다(비행 적은 아래를 내려다봐야 탄이 맞는다).
+    /// </summary>
+    private void UpdateBodyFacing()
+    {
+        if (enemyBody == null || enemyState == EnemyState.Attack || enemyState == EnemyState.Die) return;
+
+        Quaternion goal;
+        if (agentTarget != null)
+        {
+            Vector3 direction = agentTarget.position - enemyBody.position;
+            direction.y = 0f;
+            if (direction.sqrMagnitude < 0.0001f) return;
+            goal = Quaternion.LookRotation(direction);
+        }
+        else
+        {
+            goal = transform.rotation; // 몸의 기본 로컬 회전은 (0,0,0)이라 루트와 같은 방향
+        }
+        enemyBody.rotation = Quaternion.Slerp(enemyBody.rotation, goal, Time.deltaTime * bodyTurnSpeed);
     }
 
     /// <param name="attacker">쏜 플레이어. 터렛·드론처럼 모르면 null.</param>
