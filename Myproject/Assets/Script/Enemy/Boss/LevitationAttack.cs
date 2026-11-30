@@ -18,8 +18,6 @@ public class LevitationAttack : DefaultBossSkill
         SetSkillUsedTime();
         boss.PrepareForAttack("LevitationAttack");
 
-        Debug.Log("levitationAttack");
-
         // 시작 시점의 위치와 무관하게 항상 경고를 보여 주고, 경고가 끝나는 순간 표시된 범위 안에 있으면 맞는다.
         // 예전에는 시작 시 각도 검사 + 2초 뒤 각도만 재검사(거리 무제한)라 표시 밖에서도 맞았다.
         boss.Projector.enabled = true;

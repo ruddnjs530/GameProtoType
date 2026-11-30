@@ -22,7 +22,6 @@ public class LaserAttack : DefaultBossSkill
     {
         SetSkillUsedTime();
         boss.PrepareForAttack("LaserAttack");
-        Debug.Log("laserAttack");
 
         boss.WarningLine.enabled = true;
 

@@ -70,7 +70,6 @@ public class TurretObject : MonoBehaviour
             case TurretState.Attack:
                 if (attackTarget == null)
                 {
-                    Debug.Log("Queue count 0");
                     turretState = TurretState.Idle;
                     break;
                 }

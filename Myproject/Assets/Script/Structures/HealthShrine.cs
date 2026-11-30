@@ -24,7 +24,6 @@ public class HealthShrine : MonoBehaviour
     {
         if (!isActive && isPlayerEnter && Input.GetKeyDown(KeyCode.E) && GameManager.Instance.money >= shrinePrice)
         {
-            Debug.Log("hi");
             isActive = true;
             GameManager.Instance.DecreaseMoney(shrinePrice);
             range.SetActive(true);
