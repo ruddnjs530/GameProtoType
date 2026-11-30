@@ -10,7 +10,7 @@ public class PortalObject : MonoBehaviour
 
     private void OnTriggerStay(Collider other)
     {
-        if (other.CompareTag("Player") && Input.GetKey(KeyCode.E) && !isTransitioning)
+        if (other.CompareTag("Player") && InputManager.Instance.IsInteractHold && !isTransitioning)
         {
             isTransitioning = true;
             // HP·돈·인벤토리는 Player·Inventory·GameManager가 씬을 넘어 유지되므로 세이브 파일을 거칠 필요가 없다.

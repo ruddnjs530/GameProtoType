@@ -20,7 +20,7 @@ public class ItemBox : MonoBehaviour
     // Update is called once per frame
     void Update()
     {
-        if (isPlayerEnter && Input.GetKeyDown(KeyCode.E) && GameManager.Instance.money >= itemPrice)
+        if (isPlayerEnter && InputManager.Instance.IsInteract && GameManager.Instance.money >= itemPrice)
         {
             GameObject item = Instantiate(items[Random.Range(0,items.Length)], transform.position, Quaternion.identity);
 

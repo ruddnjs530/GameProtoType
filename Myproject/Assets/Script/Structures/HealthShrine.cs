@@ -22,7 +22,7 @@ public class HealthShrine : MonoBehaviour
     // Update is called once per frame
     void Update()
     {
-        if (!isActive && isPlayerEnter && Input.GetKeyDown(KeyCode.E) && GameManager.Instance.money >= shrinePrice)
+        if (!isActive && isPlayerEnter && InputManager.Instance.IsInteract && GameManager.Instance.money >= shrinePrice)
         {
             isActive = true;
             GameManager.Instance.DecreaseMoney(shrinePrice);
