@@ -35,7 +35,7 @@ public class Inventory : MonoBehaviour
 
     void OpenInventory()
     {
-        if (Input.GetKeyDown(KeyCode.I) || Input.GetKeyDown(KeyCode.Tab))
+        if (InputManager.Instance.IsInventoryToggle)
         {
             inventoryActivated = !inventoryActivated;
 

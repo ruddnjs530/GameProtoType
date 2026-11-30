@@ -37,6 +37,13 @@ public class InputManager : MonoBehaviour
     
     public bool IsMoveKey { get; private set; } // W, A, S, D
 
+    // 상호작용·UI 키도 여기서만 읽는다. 각 스크립트가 Input을 직접 읽으면 키 변경·입력 차단(UI 열림 등)·
+    // 멀티플레이에서 로컬 입력 분리를 한 곳에서 할 수 없다.
+    public bool IsInteract { get; private set; } // E (상점·신전 구매 - Down)
+    public bool IsInteractHold { get; private set; } // E (포탈 - Hold). OnTriggerStay는 매 프레임 불리지 않아 Down을 놓칠 수 있다.
+    public bool IsInventoryToggle { get; private set; } // I 또는 Tab (Down)
+    public bool IsMenuToggle { get; private set; } // Escape (Down)
+
     private void Awake()
     {
         if (instance == null)
@@ -70,5 +77,10 @@ public class InputManager : MonoBehaviour
 
         IsMoveKey = Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.A) || 
                     Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.D);
+
+        IsInteract = Input.GetKeyDown(KeyCode.E);
+        IsInteractHold = Input.GetKey(KeyCode.E);
+        IsInventoryToggle = Input.GetKeyDown(KeyCode.I) || Input.GetKeyDown(KeyCode.Tab);
+        IsMenuToggle = Input.GetKeyDown(KeyCode.Escape);
     }
 }

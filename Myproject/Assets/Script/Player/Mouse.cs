@@ -20,8 +20,9 @@ public class Mouse : MonoBehaviour
     void Update()
     {
         if (!GameManager.Instance.canPlayerMove) return;
-        xAxis += Input.GetAxisRaw("Mouse X") * mouseSense;
-        yAxis -= Input.GetAxisRaw("Mouse Y") * mouseSense;
+        // 마우스 이동량은 GetAxis와 GetAxisRaw가 같은 값이므로 InputManager 값을 그대로 쓴다.
+        xAxis += InputManager.Instance.MouseX * mouseSense;
+        yAxis -= InputManager.Instance.MouseY * mouseSense;
         yAxis = Mathf.Clamp(yAxis, -80, 80);
 
         Vector2 screenCenter = new Vector2(Screen.width / 2, Screen.height / 2);
