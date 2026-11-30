@@ -5,8 +5,6 @@ using UnityEngine.SceneManagement;
 
 public class TitleManager : MonoBehaviour
 {
-    private SaveAndLoad saveAndLoad;
-
     // Title·Clear·GameOver 씬의 버튼만 담당하므로 싱글톤·DDOL이 필요 없다.
     // 예전에는 싱글톤이라 Title Canvas가 남고, Clear/GameOver 씬의 Canvas(버튼 포함)가 파괴됐다.
 
@@ -37,24 +35,5 @@ public class TitleManager : MonoBehaviour
     public void ClickExit()
     {
         Application.Quit();
-    }
-
-    public void ClickLoad()
-    {
-        StartCoroutine(LoadCoroutine());
-    }
-
-    IEnumerator LoadCoroutine()
-    {
-        AsyncOperation operation = SceneManager.LoadSceneAsync("SampleScene");
-
-        while(!operation.isDone)
-        {
-            yield return null;
-        }
-
-        saveAndLoad = FindObjectOfType<SaveAndLoad>();
-        saveAndLoad.LoadData();
-        Destroy(gameObject);
     }
 }
