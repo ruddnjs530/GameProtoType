@@ -502,9 +502,8 @@ public class Player : MonoBehaviour
 
     public void IncreaseHP(float hp)
     {
-        if (currentHP >= maxHP) return;
-        if (currentHP <= maxHP)
-            currentHP += hp;
+        // 회복량을 그대로 더하면 최대 HP 직전에서 회복할 때 상한을 넘으므로 maxHP로 자른다
+        currentHP = Mathf.Min(currentHP + hp, maxHP);
     }
 
     public void GivingHPAndGetMoney(float hp, int money)
