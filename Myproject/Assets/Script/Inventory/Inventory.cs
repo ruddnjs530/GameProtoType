@@ -25,6 +25,12 @@ public class Inventory : MonoBehaviour
     void Start()
     {
         slots = slotParent.GetComponentsInChildren<Slot>();
+        GameManager.Instance.RegisterInventory(this);
+    }
+
+    private void OnDestroy()
+    {
+        if (GameManager.Instance != null) GameManager.Instance.UnregisterInventory(this);
     }
 
     // Update is called once per frame

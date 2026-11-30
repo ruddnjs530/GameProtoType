@@ -6,6 +6,7 @@ using TMPro;
 public class ItemBox : MonoBehaviour
 {
     private bool isPlayerEnter = false;
+    private Player player; // 상자 범위 안의 플레이어. 드론이 따라갈 대상으로 넘긴다.
 
     [SerializeField] private TextMeshPro itemPriceUI;
     [SerializeField] private GameObject[] items;
@@ -24,8 +25,10 @@ public class ItemBox : MonoBehaviour
         {
             GameObject item = Instantiate(items[Random.Range(0,items.Length)], transform.position, Quaternion.identity);
 
-            if (item.GetComponent<DroneObject>() != null)
+            DroneObject drone = item.GetComponent<DroneObject>();
+            if (drone != null)
             {
+                drone.SetTarget(player.transform);
                 SpawnManager.Instance.AddDrone();
             }
 
@@ -36,7 +39,11 @@ public class ItemBox : MonoBehaviour
 
     private void OnTriggerEnter(Collider other)
     {
-        if (other.CompareTag("Player")) isPlayerEnter = true;
+        if (other.CompareTag("Player"))
+        {
+            isPlayerEnter = true;
+            player = other.GetComponent<Player>();
+        }
     }
 
     private void OnTriggerExit(Collider other)

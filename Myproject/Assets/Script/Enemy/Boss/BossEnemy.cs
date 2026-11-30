@@ -70,8 +70,6 @@ public class BossEnemy : MonoBehaviour
 
     void Start()
     {
-        target = GameObject.FindGameObjectWithTag("Player").transform;
-
         canLaserAttack = false;
 
         laser = GetComponent<LineRenderer>();
@@ -338,6 +336,9 @@ public class BossEnemy : MonoBehaviour
         anim.SetBool("isDie", true);
         OnBossDeath?.Invoke();
     }
+
+    /// <summary>추적·공격 대상. 생성하는 쪽(SpawnManager)이 Instantiate 직후, Start 전에 넘겨 준다.</summary>
+    public void SetTarget(Transform newTarget) { target = newTarget; }
 
     public void SetHealthBar(Slider hpBar)
     {

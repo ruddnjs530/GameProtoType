@@ -15,11 +15,13 @@ public class DroneObject : MonoBehaviour
     public delegate void DistanceEventHandler();
     public event DistanceEventHandler OnPlayerTooFar;
 
+    /// <summary>따라갈 플레이어. 생성하는 쪽(ItemBox, SpawnManager)이 Instantiate 직후 넘겨 준다.</summary>
+    public void SetTarget(Transform target) { agentTarget = target; }
+
     // Start is called before the first frame update
     void Start()
     {
         agent = GetComponent<NavMeshAgent>();
-        agentTarget = GameObject.FindWithTag("Player").transform;
 
 
         droneState = DroneState.MoveToPlayer;

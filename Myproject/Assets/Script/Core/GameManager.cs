@@ -32,14 +32,22 @@ public class GameManager : MonoBehaviour
     // 재시작할 때 이 목록만 정리하면 되도록 DDOL 지정을 이곳 한 곳에서 관리한다.
     private static readonly List<GameObject> runObjects = new List<GameObject>();
 
+    // 플레이어·인벤토리는 스스로 등록한다. 이름·타입으로 씬을 뒤지면 이름이 바뀌거나 인스턴스가 여러 개일 때
+    // (BossScene 단독 실행, 멀티플레이) 엉뚱한 대상을 잡거나 실패한다.
+    public Player Player { get; private set; }
+    public Inventory Inventory { get; private set; }
+
+    public void RegisterPlayer(Player player) { Player = player; }
+    public void UnregisterPlayer(Player player) { if (Player == player) Player = null; }
+    public void RegisterInventory(Inventory inventory) { Inventory = inventory; }
+    public void UnregisterInventory(Inventory inventory) { if (Inventory == inventory) Inventory = null; }
+
     private void Awake()
     {
         if (instance == null)
         {
             instance = this;
             KeepForRun(gameObject);
-
-            SceneManager.sceneLoaded += OnSceneLoaded;
         }
         else if (instance != this) // 인스턴스 중복 확인 로직 강화
             Destroy(this.gameObject);
@@ -50,7 +58,6 @@ public class GameManager : MonoBehaviour
         if (instance != this) return;
 
         // 재시작 후 새 GameManager가 생기므로, 파괴된 인스턴스가 정적 이벤트를 계속 받지 않게 해제한다.
-        SceneManager.sceneLoaded -= OnSceneLoaded;
         BossEnemy.OnBossDeath -= BossDeath;
         Player.OnPlayerDeath -= PlayerDeath;
     }
@@ -94,15 +101,6 @@ public class GameManager : MonoBehaviour
             return instance;
         }
     }
-    private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
-    {
-        Inventory inventory = FindObjectOfType<Inventory>();
-        if (inventory != null)
-        {
-            KeepForRun(inventory.gameObject);
-        }
-    }
-
     private void OnEnable()
     {
         Bullet.OnBulletHit += HandleBulletHit;

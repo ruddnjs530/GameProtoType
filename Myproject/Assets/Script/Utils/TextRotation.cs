@@ -4,16 +4,16 @@ using UnityEngine;
 
 public class TextRotation : MonoBehaviour
 {
-    GameObject cam;
+    Transform cam;
 
     private void Start()
     {
-        cam = GameObject.FindGameObjectWithTag("MainCamera");
+        cam = Camera.main.transform;
     }
 
     // Update is called once per frame
     void Update()
     {
-        transform.rotation = cam.transform.rotation;
+        transform.rotation = cam.rotation;
     }
 }

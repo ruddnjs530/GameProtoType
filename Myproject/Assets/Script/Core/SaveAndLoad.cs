@@ -21,8 +21,8 @@ public class SaveAndLoad : MonoBehaviour
 
     public void SaveData()
     {
-        Player player = FindObjectOfType<Player>();
-        Inventory inventory = FindObjectOfType<Inventory>();
+        Player player = GameManager.Instance.Player;
+        Inventory inventory = GameManager.Instance.Inventory;
         if (player == null || inventory == null)
         {
             Debug.LogWarning("저장 실패: Player 또는 Inventory가 없음");
@@ -64,8 +64,8 @@ public class SaveAndLoad : MonoBehaviour
         }
 
         SaveData saveData = JsonUtility.FromJson<SaveData>(File.ReadAllText(SavePath));
-        Player player = FindObjectOfType<Player>();
-        Inventory inventory = FindObjectOfType<Inventory>();
+        Player player = GameManager.Instance.Player;
+        Inventory inventory = GameManager.Instance.Inventory;
         if (saveData == null || player == null || inventory == null)
         {
             Debug.LogWarning("로드 실패: 세이브 데이터 또는 Player/Inventory가 없음");

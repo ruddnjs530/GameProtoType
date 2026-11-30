@@ -111,6 +111,14 @@ public class Player : MonoBehaviour
 
         healthBar = new HealthBar(hpBar, maxHP, false, new Vector2(0.05f, 0.05f));
         coolTime = new CoolTime(coolTimeImage, maxCoolTime);
+
+        // Awake에서는 GameManager가 아직 없을 수 있다(Player의 실행 순서가 더 빠름). Start에서는 모든 Awake가 끝나 있다.
+        GameManager.Instance.RegisterPlayer(this);
+    }
+
+    private void OnDestroy()
+    {
+        if (GameManager.Instance != null) GameManager.Instance.UnregisterPlayer(this);
     }
 
     // Update is called once per frame
