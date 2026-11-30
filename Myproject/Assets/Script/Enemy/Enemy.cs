@@ -4,7 +4,8 @@ using UnityEngine;
 using UnityEngine.AI;
 using UnityEngine.UI;
 
-public enum EnemyState { Idle, SimpleMove, Chase, Attack, Die }
+// Hit: 피격 경직. 기존 값의 순서를 바꾸지 않도록 끝에 추가한다.
+public enum EnemyState { Idle, SimpleMove, Chase, Attack, Die, Hit }
 
 public struct EnemyData
 {
@@ -54,6 +55,8 @@ public class Enemy : MonoBehaviour
     [SerializeField] private LayerMask playerMask; // 비어 있으면 Player 레이어를 쓴다
     [SerializeField] protected float aggroDuration = 5f; // 맞은 뒤 거리와 관계없이 쫓는 시간(다시 맞으면 연장)
     [SerializeField] protected float bodyTurnSpeed = 8f; // 추적·배회 중 몸을 돌리는 빠르기
+    // 맞으면 이 시간 동안 멈춘다. 다시 맞으면 연장되므로 연사 간격(0.12초)보다 길면 계속 쏘는 동안 멈춰 있다.
+    [SerializeField] protected float hitStunDuration = 0.3f;
 
     // 피격되면 시야와 관계없이 이 거리 안의 플레이어를 대상으로 삼는다(뒤에서 맞아도 반격하도록).
     protected float AlertDistance => loseDistance;
@@ -62,6 +65,7 @@ public class Enemy : MonoBehaviour
     protected bool inAttackRange;
     private float nextSenseTime;
     private float aggroUntil;
+    private float hitStunUntil;
     private static readonly Collider[] senseBuffer = new Collider[8];
 
     [Header("Combat Settings")]
@@ -260,6 +264,20 @@ public class Enemy : MonoBehaviour
 
                 break;
 
+            case EnemyState.Hit:
+                if (currentHP <= 0)
+                {
+                    enemyState = EnemyState.Die;
+                    break;
+                }
+                if (Time.time >= hitStunUntil)
+                {
+                    // 경직이 끝나면 대상이 있으면 추적(공격 범위면 Chase에서 바로 Attack으로), 없으면 Idle
+                    agent.isStopped = false;
+                    enemyState = targetPlayer != null ? EnemyState.Chase : EnemyState.Idle;
+                }
+                break;
+
             case EnemyState.Die:
                 Die();
                 break;
@@ -318,6 +336,8 @@ public class Enemy : MonoBehaviour
 
         if (currentHP <= 0) return;
 
+        EnterHitStun();
+
         if (attacker != null && attacker.IsAlive)
         {
             // 쏜 플레이어를 거리와 관계없이 대상으로 삼는다. 예전에는 놓치는 거리 안의 플레이어만 찾아서,
@@ -334,6 +354,23 @@ public class Enemy : MonoBehaviour
             Player nearby = FindPlayer(AlertDistance, false);
             if (nearby != null) SetTarget(nearby);
         }
+    }
+
+    /// <summary>
+    /// 피격 경직. 상태로 두어 Idle·배회·추적·공격 어디서 맞아도 한 곳에서 멈추고 복귀한다(각 상태에 플래그 검사를 넣지 않기 위함).
+    /// </summary>
+    private void EnterHitStun()
+    {
+        if (enemyState == EnemyState.Die || hitStunDuration <= 0f) return;
+
+        hitStunUntil = Time.time + hitStunDuration;
+        if (enemyState == EnemyState.Hit) return; // 경직 중에 다시 맞으면 시간만 연장
+
+        agent.isStopped = true;
+        agent.velocity = Vector3.zero; // isStopped만으로는 감속하며 미끄러진다
+        anim.SetBool("Chase", false);
+        anim.ResetTrigger("Attack");
+        enemyState = EnemyState.Hit;
     }
 
     private void ReSetDestination()
