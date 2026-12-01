@@ -24,7 +24,7 @@ public struct EnemyData
     }
 }
 
-public class Enemy : MonoBehaviour
+public class Enemy : CombatTarget
 { 
     [Header("Movement Settings")]
     [SerializeField] protected float walkSpeed = 1f; // 걷기 속도
@@ -41,7 +41,7 @@ public class Enemy : MonoBehaviour
     [Header("Stats")]
     [SerializeField] protected float currentHP = 100; // 현재 체력
     public int EnemyID { get; set; } // 적 ID
-    public bool IsDead => currentHP <= 0 || enemyState == EnemyState.Die;
+    public override bool IsDead => currentHP <= 0 || enemyState == EnemyState.Die;
 
     // 감지는 트리거 대신 거리로 판정한다(EnemySenses 참고). 앞쪽은 멀리, 옆·뒤는 가까이에서만 알아챈다.
     [Header("Senses")]
@@ -89,6 +89,7 @@ public class Enemy : MonoBehaviour
     [SerializeField] protected Slider hpBar; // 체력바 UI
     [SerializeField] protected Transform enemyBody; // 적 모델
     public Transform EnemyBody { get { return enemyBody; } }
+    public override Transform AimPoint => enemyBody != null ? enemyBody : transform;
 
     protected Animator anim; // 애니메이터
 
@@ -322,17 +323,23 @@ public class Enemy : MonoBehaviour
         enemyBody.rotation = Quaternion.Slerp(enemyBody.rotation, goal, Time.deltaTime * bodyTurnSpeed);
     }
 
-    /// <param name="attacker">쏜 플레이어. 터렛·드론처럼 모르면 null.</param>
-    public void TakeDamage(int damage, Player attacker = null)
+    public override void AddDeathListener(System.Action<CombatTarget> listener) { OnEnemyDied += new EnemyDied(listener); }
+    public override void RemoveDeathListener(System.Action<CombatTarget> listener) { OnEnemyDied -= new EnemyDied(listener); }
+
+    /// <param name="info">Attacker는 쏜 플레이어(터렛·드론처럼 모르면 null), Direction은 공격이 날아온 방향.</param>
+    public override void TakeDamage(DamageInfo info)
     {
+        Player attacker = info.Attacker;
         if (currentHP <= 0)
         {
             enemyState = EnemyState.Die;
             return;
         }
 
-        currentHP -= damage;
+        currentHP -= info.Amount;
         if (attacker != null) lastAttacker = attacker;
+        // 맞은 방향을 바라본다. 예전에는 탄환이 TakeDamage 뒤에 LookAtDirection을 따로 불렀다.
+        if (info.Direction.sqrMagnitude > 0.0001f) LookAtDirection(-info.Direction);
 
         anim.SetTrigger("GetHit");
         if (hpBar != null)

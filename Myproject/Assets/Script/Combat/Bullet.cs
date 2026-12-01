@@ -24,25 +24,16 @@ public class Bullet : MonoBehaviour
 
     private void OnCollisionEnter(Collision collision)
     {
-        if (collision.gameObject.tag == "Enemy")
+        // 태그로 적 종류를 나누지 않고 공통 경로(IDamageable)로 처리한다. 콜라이더가 자식에 있어도 부모의 대상을 찾는다.
+        IDamageable target = collision.collider.GetComponentInParent<IDamageable>();
+        if (target != null && !target.IsDead)
         {
             ContactPoint cp = collision.contacts[0];
             Vector3 bulletDirection = GetComponent<Rigidbody>().velocity.normalized;
-            collision.gameObject.GetComponent<Enemy>().TakeDamage(Damage, Owner);
-            collision.gameObject.GetComponent<Enemy>().LookAtDirection(-bulletDirection);
+            target.TakeDamage(new DamageInfo(Damage, Owner, cp.point, bulletDirection));
 
             OnBulletHit?.Invoke(cp.point, Damage);
         }
-
-        if (collision.gameObject.tag == "BossEnemy")
-        {
-            ContactPoint cp = collision.contacts[0];
-            collision.gameObject.GetComponent<BossEnemy>().TakeDamage(Damage);
-
-            OnBulletHit?.Invoke(cp.point, Damage);
-        }
-
-
 
         Destroy(this.gameObject);
     }

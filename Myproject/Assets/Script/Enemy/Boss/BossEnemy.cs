@@ -7,7 +7,7 @@ using UnityEngine.UI;
 
 
 public enum BossState { Die, Attack, MoveToPlayer}
-public class BossEnemy : MonoBehaviour
+public class BossEnemy : CombatTarget
 {
     private BossState bossState;
     private Transform target;
@@ -48,6 +48,8 @@ public class BossEnemy : MonoBehaviour
     private bool canLaserAttack;
 
     public static event System.Action OnBossDeath;
+    // 이 보스의 사망 알림. 정적 OnBossDeath는 게임 흐름(클리어) 용, 이것은 보스를 노리던 터렛 등이 대상을 지우는 용도다.
+    private event System.Action<CombatTarget> Died;
 
     private List<IBossSkill> bossSkills;
     private IBossSkill currentBossSkill;
@@ -304,11 +306,18 @@ public class BossEnemy : MonoBehaviour
         }
     }
 
-    public void TakeDamage(int damage)
+    // 상태가 아니라 HP로 판단한다. BossState의 기본값(0)이 Die라서 Start 전(생성 직후)에는 상태만 보면 죽은 것으로 보인다.
+    // EnterDie가 HP를 0으로 맞추므로 사망 후에도 일치한다.
+    public override bool IsDead => currentHP <= 0;
+    public override Transform AimPoint => transform;
+    public override void AddDeathListener(System.Action<CombatTarget> listener) { Died += listener; }
+    public override void RemoveDeathListener(System.Action<CombatTarget> listener) { Died -= listener; }
+
+    public override void TakeDamage(DamageInfo info)
     {
         if (bossState == BossState.Die) return;
 
-        currentHP -= damage;
+        currentHP -= info.Amount;
         CheckDeath();
 
         //anim.SetTrigger("isHit");
@@ -334,6 +343,7 @@ public class BossEnemy : MonoBehaviour
         if (projector != null) projector.enabled = false;
 
         anim.SetBool("isDie", true);
+        Died?.Invoke(this);
         OnBossDeath?.Invoke();
     }
 
