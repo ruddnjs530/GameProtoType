@@ -9,6 +9,10 @@ public class GameManager : MonoBehaviour
 {
     private static GameManager instance = null;
 
+    // 씬 이름을 여러 스크립트에 흩어 두면 이름을 바꿀 때 한 곳을 놓치기 쉬워 여기 모아 둔다.
+    public const string FieldSceneName = "SampleScene";
+    public const string BossSceneName = "BossScene";
+
     [Header("Game Settings")]
     public bool canPlayerMove = true; // 플레이어 이동 가능 여부
     public bool isOpenInventory = false; // 인벤토리 열림 상태
@@ -27,6 +31,9 @@ public class GameManager : MonoBehaviour
 
     // 게임오버·클리어 씬 전환을 한 번만 요청하기 위한 가드. 사망 이벤트가 여러 번 와도 씬은 한 번만 로드한다.
     private bool isRunEnding = false;
+
+    // 보스 씬으로 이동 중인 플레이어. 포탈은 씬과 함께 파괴되므로 씬 로드 후 처리는 유지되는 GameManager가 맡는다.
+    private Player bossSceneTraveler;
 
     // 한 판(런) 동안 씬을 넘어 유지되는 오브젝트 목록.
     // 재시작할 때 이 목록만 정리하면 되도록 DDOL 지정을 이곳 한 곳에서 관리한다.
@@ -60,6 +67,7 @@ public class GameManager : MonoBehaviour
         // 재시작 후 새 GameManager가 생기므로, 파괴된 인스턴스가 정적 이벤트를 계속 받지 않게 해제한다.
         BossEnemy.OnBossDeath -= BossDeath;
         Player.OnPlayerDeath -= PlayerDeath;
+        SceneManager.sceneLoaded -= OnBossSceneLoaded;
     }
 
     /// <summary>
@@ -182,6 +190,48 @@ public class GameManager : MonoBehaviour
         // 파괴는 프레임 끝에 일어나므로 같은 프레임에 씬 로드를 요청해도 안전하다.
         EndRun();
         SceneManager.LoadScene(sceneName);
+    }
+
+    /// <summary>
+    /// 보스 씬으로 이동한다. 포탈과 BossScene 단독 실행(BossSceneBootstrap)이 같은 경로를 쓰도록 한 곳에 둔다.
+    /// 플레이어·HUD·매니저는 KeepForRun으로 유지되므로 보스와 드론만 새 씬에서 만든다.
+    /// </summary>
+    public void TravelToBossScene(Player traveler)
+    {
+        if (traveler == null || bossSceneTraveler != null) return; // 이미 이동 중이면 무시
+        bossSceneTraveler = traveler;
+        SceneManager.sceneLoaded += OnBossSceneLoaded;
+        SceneManager.LoadScene(BossSceneName);
+    }
+
+    private void OnBossSceneLoaded(Scene scene, LoadSceneMode mode)
+    {
+        if (scene.name != BossSceneName) return;
+        // 한 번 처리한 뒤 바로 해제한다. 남겨 두면 재시작 후 보스가 중복 생성된다.
+        SceneManager.sceneLoaded -= OnBossSceneLoaded;
+
+        Player traveler = bossSceneTraveler;
+        bossSceneTraveler = null;
+        if (traveler == null) return;
+
+        SpawnManager.Instance.InitializeBoss(traveler.transform);
+        // 드론은 씬과 함께 파괴되므로 보유 수만큼 보스 씬에서 다시 만든다.
+        SpawnManager.Instance.SetDrone(SpawnManager.Instance.GetDroneCount(), traveler);
+    }
+
+    /// <summary>
+    /// 필드 씬을 막 불러온 상태에서 플레이어가 준비되면 보스 씬으로 보낸다. BossScene 단독 실행 전용.
+    /// Player는 Start에서 등록되므로 sceneLoaded 시점에는 아직 없어 한 프레임 이상 기다린다.
+    /// </summary>
+    public void TravelToBossSceneWhenReady()
+    {
+        StartCoroutine(TravelWhenPlayerReady());
+    }
+
+    private IEnumerator TravelWhenPlayerReady()
+    {
+        while (Player == null) yield return null;
+        TravelToBossScene(Player);
     }
 
     public void IncreaseMoney(int price)
