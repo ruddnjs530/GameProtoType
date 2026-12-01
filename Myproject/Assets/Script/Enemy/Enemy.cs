@@ -29,7 +29,9 @@ public class Enemy : CombatTarget
     [Header("Movement Settings")]
     [SerializeField] protected float walkSpeed = 1f; // 걷기 속도
     [SerializeField] protected float chaseSpeed = 6f; // 추격 속도
-    [SerializeField] protected float roamRange = 180.0f; // 배회 범위
+    [SerializeField] protected float roamRange = 180.0f; // 배회 범위(스폰 지점 기준 반지름)
+    [SerializeField] protected float roamSampleDistance = 5f; // 고른 점에서 이 거리 안의 NavMesh 위치를 찾는다
+    [SerializeField] protected int roamPickAttempts = 5; // NavMesh 위 점을 못 찾으면 다시 고르는 횟수
     [SerializeField] protected float moveInterval = 1.0f; // 이동 간격
     [SerializeField] protected float rotationSpeed = 3f; // 회전 속도
 
@@ -99,12 +101,23 @@ public class Enemy : CombatTarget
     private HealthBar healthBar; // 체력바 스크립트
     private Coroutine currentCoroutine;
 
+    // 배회의 중심. 월드 원점이 아니라 생성된 위치를 기준으로 돌아다닌다.
+    private Vector3 spawnPosition;
+    private System.Random roamRandom;
+
+    /// <summary>배회 난수 시드. 스포너가 생성 직후(Start 전) 넣으면 같은 시드에서 같은 경로를 고른다.</summary>
+    public void SetRoamSeed(int seed) { roamRandom = new System.Random(seed); }
+
     // Start is called before the first frame update
     protected virtual void Start()
     {
         agent = GetComponent<NavMeshAgent>();
         anim = GetComponent<Animator>();
         enemyState = EnemyState.Idle;
+
+        spawnPosition = transform.position;
+        // 시드를 받지 않았으면 Unity 난수에서 시드를 만든다(기존처럼 적마다 다른 경로).
+        if (roamRandom == null) roamRandom = new System.Random(Random.Range(int.MinValue, int.MaxValue));
 
         healthBar = new HealthBar(hpBar, MaxHP, true);
         healthBar.Hide();
@@ -389,11 +402,19 @@ public class Enemy : CombatTarget
         enemyState = EnemyState.Hit;
     }
 
+    // 스폰 지점 주변에서 NavMesh 위의 점을 고른다. 못 찾으면 제자리에 머문다(NavMesh 밖 목적지로 경로 계산이 실패하지 않게).
     private void ReSetDestination()
     {
-        float randomX = Random.Range(-roamRange, roamRange);
-        float randomZ = Random.Range(-roamRange, roamRange);
-        destination = new Vector3(randomX, 0f, randomZ);
+        for (int i = 0; i < roamPickAttempts; i++)
+        {
+            Vector3 candidate = EnemyRoaming.PickPointInRadius(spawnPosition, roamRange, roamRandom);
+            if (NavMesh.SamplePosition(candidate, out NavMeshHit hit, roamSampleDistance, agent.areaMask))
+            {
+                destination = hit.position;
+                return;
+            }
+        }
+        destination = transform.position;
     }
 
     private void SimpleMove()
