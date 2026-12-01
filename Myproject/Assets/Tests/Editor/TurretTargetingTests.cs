@@ -293,6 +293,29 @@ public class TurretTargetingTests
         AssertIndices();
     }
 
+    // 보스는 Enemy가 아니고 태그도 "BossEnemy"라 예전에는 후보가 되지 못했다. 공통 기반(CombatTarget)으로 받는지 확인한다.
+    [Test]
+    public void BossIsRegisteredAndTargetedLikeOtherEnemies()
+    {
+        Type bossType = Assembly.Load("Assembly-CSharp").GetType("BossEnemy", true);
+        GameObject obj = CreateObject("Boss");
+        obj.tag = "BossEnemy";
+        obj.transform.position = new Vector3(1, 0, 0);
+        Component boss = obj.AddComponent(bossType);
+        obj.AddComponent<BoxCollider>();
+        Component far = CreateEnemy(5);
+
+        Enter(obj.GetComponent<Collider>());
+        Assert.AreEqual(2, Count);
+        Assert.AreEqual(boss, Top);
+        Call("Update");
+        Assert.AreEqual(obj, Get("attackTarget"));
+
+        Call("OnTriggerExit", obj.GetComponent<Collider>());
+        Assert.AreEqual(1, Count);
+        Assert.AreEqual(far, Top);
+    }
+
     [Test]
     public void GrowthAndRepeatedMovementAgreeWithLinearNearestSearch()
     {

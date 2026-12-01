@@ -13,7 +13,6 @@ public class BloodShrine : MonoBehaviour
         if (InputManager.Instance.IsInteract && player != null)
         {
             player.GetComponent<Player>().GivingHPAndGetMoney(hp, money);
-            GameManager.Instance.UpdateMoney();
         }
     }
 

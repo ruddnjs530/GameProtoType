@@ -21,7 +21,7 @@ public class TitleManager : MonoBehaviour
 
     private IEnumerator LoadGameRoutine()
     {
-        AsyncOperation operation = SceneManager.LoadSceneAsync("SampleScene");
+        AsyncOperation operation = SceneManager.LoadSceneAsync(GameManager.FieldSceneName);
         while (!operation.isDone) yield return null;
     }
 

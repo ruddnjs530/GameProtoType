@@ -9,15 +9,20 @@ public class GameManager : MonoBehaviour
 {
     private static GameManager instance = null;
 
+    // 씬 이름을 여러 스크립트에 흩어 두면 이름을 바꿀 때 한 곳을 놓치기 쉬워 여기 모아 둔다.
+    public const string FieldSceneName = "SampleScene";
+    public const string BossSceneName = "BossScene";
+
     [Header("Game Settings")]
-    public bool canPlayerMove = true; // 플레이어 이동 가능 여부
     public bool isOpenInventory = false; // 인벤토리 열림 상태
     public bool isMenuOpen = false; // 메뉴 열림 상태
-    public bool isPlayerAlive = true; // 플레이어 생존 여부
 
-    [Header("Player Stats")]
-    public int money = 0; // 보유 자금
-    public int bulletDamage = 10; // 총알 데미지
+    /// <summary>
+    /// 인벤토리나 메뉴가 열려 있는지. 열려 있으면 로컬 플레이어의 입력을 막는다.
+    /// 예전에는 이 값을 canPlayerMove 필드에 매 프레임 덮어써서, 다른 곳에서 쓴 경직 값이 다음 프레임에 지워졌다.
+    /// 돈·총알 데미지·생존 여부는 플레이어마다 달라야 하므로(멀티플레이) Player가 가진다.
+    /// </summary>
+    public bool IsUIOpen => isOpenInventory || isMenuOpen;
 
     [Header("Effects")]
     [SerializeField] private ParticleSystem hitParticle; // 피격 효과
@@ -27,6 +32,9 @@ public class GameManager : MonoBehaviour
 
     // 게임오버·클리어 씬 전환을 한 번만 요청하기 위한 가드. 사망 이벤트가 여러 번 와도 씬은 한 번만 로드한다.
     private bool isRunEnding = false;
+
+    // 보스 씬으로 이동 중인 플레이어. 포탈은 씬과 함께 파괴되므로 씬 로드 후 처리는 유지되는 GameManager가 맡는다.
+    private Player bossSceneTraveler;
 
     // 한 판(런) 동안 씬을 넘어 유지되는 오브젝트 목록.
     // 재시작할 때 이 목록만 정리하면 되도록 DDOL 지정을 이곳 한 곳에서 관리한다.
@@ -60,6 +68,7 @@ public class GameManager : MonoBehaviour
         // 재시작 후 새 GameManager가 생기므로, 파괴된 인스턴스가 정적 이벤트를 계속 받지 않게 해제한다.
         BossEnemy.OnBossDeath -= BossDeath;
         Player.OnPlayerDeath -= PlayerDeath;
+        SceneManager.sceneLoaded -= OnBossSceneLoaded;
     }
 
     /// <summary>
@@ -114,8 +123,7 @@ public class GameManager : MonoBehaviour
     // Start is called before the first frame update
     void Start()
     {
-        Cursor.lockState = CursorLockMode.Locked;;
-        UIManager.Instance.UpdateMoneyText(money);
+        Cursor.lockState = CursorLockMode.Locked;
 
         BossEnemy.OnBossDeath += BossDeath;
         Player.OnPlayerDeath += PlayerDeath;
@@ -124,19 +132,11 @@ public class GameManager : MonoBehaviour
     // Update is called once per frame
     void Update()
     {
-        if (isOpenInventory || isMenuOpen)
-        {
-            Cursor.lockState = CursorLockMode.None;
-            canPlayerMove = false;
-        }   
-        else
-        {
-            Cursor.lockState = CursorLockMode.Locked;
-            canPlayerMove = true;
-        }
+        // UI가 열려 있을 때만 커서를 푼다. 플레이어 입력 차단은 Player가 IsUIOpen을 읽어 판단한다.
+        Cursor.lockState = IsUIOpen ? CursorLockMode.None : CursorLockMode.Locked;
     }
 
-    private void HandleBulletHit(Vector3 hitPosition)
+    private void HandleBulletHit(Vector3 hitPosition, int damage)
     {
         if (hitParticle != null)
         {
@@ -149,7 +149,7 @@ public class GameManager : MonoBehaviour
             }
         }
 
-        UIManager.Instance.ShowDamageText(hitPosition, bulletDamage);
+        UIManager.Instance.ShowDamageText(hitPosition, damage);
     }
 
     // MakeRandomPosition 함수는 UIManager로 이동됨 -> 제거
@@ -162,7 +162,6 @@ public class GameManager : MonoBehaviour
 
     private void PlayerDeath()
     {
-        isPlayerAlive = false;
         EndRunAfterDelay("GameOverScene", gameOverDelay);
     }
 
@@ -184,20 +183,45 @@ public class GameManager : MonoBehaviour
         SceneManager.LoadScene(sceneName);
     }
 
-    public void IncreaseMoney(int price)
+    /// <summary>
+    /// 보스 씬으로 이동한다. 포탈과 BossScene 단독 실행(BossSceneBootstrap)이 같은 경로를 쓰도록 한 곳에 둔다.
+    /// 플레이어·HUD·매니저는 KeepForRun으로 유지되므로 보스와 드론만 새 씬에서 만든다.
+    /// </summary>
+    public void TravelToBossScene(Player traveler)
     {
-        money += price;
-        UIManager.Instance.UpdateMoneyText(money);
+        if (traveler == null || bossSceneTraveler != null) return; // 이미 이동 중이면 무시
+        bossSceneTraveler = traveler;
+        SceneManager.sceneLoaded += OnBossSceneLoaded;
+        SceneManager.LoadScene(BossSceneName);
     }
 
-    public void DecreaseMoney(int price)
+    private void OnBossSceneLoaded(Scene scene, LoadSceneMode mode)
     {
-        money -= price;
-        UIManager.Instance.UpdateMoneyText(money);
+        if (scene.name != BossSceneName) return;
+        // 한 번 처리한 뒤 바로 해제한다. 남겨 두면 재시작 후 보스가 중복 생성된다.
+        SceneManager.sceneLoaded -= OnBossSceneLoaded;
+
+        Player traveler = bossSceneTraveler;
+        bossSceneTraveler = null;
+        if (traveler == null) return;
+
+        SpawnManager.Instance.InitializeBoss(traveler.transform);
+        // 드론은 씬과 함께 파괴되므로 보유 수만큼 보스 씬에서 다시 만든다.
+        SpawnManager.Instance.SetDrone(SpawnManager.Instance.GetDroneCount(), traveler);
     }
 
-    public void UpdateMoney()
+    /// <summary>
+    /// 필드 씬을 막 불러온 상태에서 플레이어가 준비되면 보스 씬으로 보낸다. BossScene 단독 실행 전용.
+    /// Player는 Start에서 등록되므로 sceneLoaded 시점에는 아직 없어 한 프레임 이상 기다린다.
+    /// </summary>
+    public void TravelToBossSceneWhenReady()
     {
-        UIManager.Instance.UpdateMoneyText(money);
-    }  
+        StartCoroutine(TravelWhenPlayerReady());
+    }
+
+    private IEnumerator TravelWhenPlayerReady()
+    {
+        while (Player == null) yield return null;
+        TravelToBossScene(Player);
+    }
 }

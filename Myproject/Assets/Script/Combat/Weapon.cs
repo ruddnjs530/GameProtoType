@@ -85,7 +85,11 @@ public class Weapon : MonoBehaviour
         {
             GameObject currentBullet = Instantiate(bullet, barrelPos.position, Quaternion.LookRotation(aimDirection));
             Bullet bulletComponent = currentBullet.GetComponent<Bullet>();
-            if (bulletComponent != null) bulletComponent.Owner = player;
+            if (bulletComponent != null)
+            {
+                bulletComponent.Owner = player;
+                bulletComponent.Damage = player.BulletDamage;
+            }
             Rigidbody rb = currentBullet.GetComponent<Rigidbody>();
             rb.AddForce(aimDirection * bulletVelocity, ForceMode.Impulse);
         }

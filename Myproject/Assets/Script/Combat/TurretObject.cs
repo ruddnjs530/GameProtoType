@@ -17,14 +17,19 @@ public class TurretObject : MonoBehaviour
     private GameObject attackTarget;
 
     private int queueMaxSize = 50;
-    private Enemy[] priorityQueue = new Enemy[50];
+    private CombatTarget[] priorityQueue = new CombatTarget[50];
     private int currentQueueCount = 0;
-    private readonly Dictionary<Enemy, int> heapIndex = new Dictionary<Enemy, int>();
+    private readonly Dictionary<CombatTarget, int> heapIndex = new Dictionary<CombatTarget, int>();
     [SerializeField, Min(0.01f)] private float priorityRefreshInterval = 0.5f;
     private float priorityRefreshElapsed;
-    private readonly Dictionary<Enemy, HashSet<Collider>> detectedColliders =
-        new Dictionary<Enemy, HashSet<Collider>>();
+    private readonly Dictionary<CombatTarget, HashSet<Collider>> detectedColliders =
+        new Dictionary<CombatTarget, HashSet<Collider>>();
+    // 사망 알림 구독·해제에 같은 대리자 인스턴스를 써야 해제가 되므로 한 번 만들어 재사용한다.
+    private System.Action<CombatTarget> deathHandler;
+    private System.Action<CombatTarget> DeathHandler => deathHandler ??= RemovePriorityQueueElements;
     private DroneObject drone;
+    // 드론에 달리지 않은 터렛(현재 씬에는 없음)의 데미지. 드론 터렛은 주인 플레이어의 데미지를 따른다(예전 전역 bulletDamage와 같은 값).
+    [SerializeField] private int defaultDamage = 10;
 
     public delegate void AttackStateHandler();
     public event AttackStateHandler OnIsAttack;
@@ -77,7 +82,7 @@ public class TurretObject : MonoBehaviour
 
                 if (attackTarget != null)
                 {
-                    Attack(attackTarget);
+                    Attack(attackTarget.GetComponent<CombatTarget>());
                     OnIsAttack?.Invoke();
                 }
                 //Attack(attackTarget);
@@ -98,7 +103,7 @@ public class TurretObject : MonoBehaviour
 
         if (attackTarget != null)
         {
-            Enemy target = attackTarget.GetComponent<Enemy>();
+            CombatTarget target = attackTarget.GetComponent<CombatTarget>();
             if (target == null || target.IsDead || !target.isActiveAndEnabled)
             {
                 if (!ReferenceEquals(target, null)) RemovePriorityQueueElements(target);
@@ -110,7 +115,7 @@ public class TurretObject : MonoBehaviour
         if (!refreshed && attackTarget != null) return;
         attackTarget = null;
         if (currentQueueCount == 0) return;
-        Enemy candidate = priorityQueue[0];
+        CombatTarget candidate = priorityQueue[0];
         if (candidate == null || candidate.IsDead || !candidate.isActiveAndEnabled)
         {
             // Bound cleanup to one stale root per frame; periodic cleanup handles the rest.
@@ -134,15 +139,16 @@ public class TurretObject : MonoBehaviour
     private void RegisterCandidate(Collider other)
     {
         if (!isActiveAndEnabled) return;
-        Enemy enemy = other.GetComponentInParent<Enemy>();
-        if (enemy == null || !enemy.CompareTag("Enemy") || enemy.IsDead ||
+        // 보스도 후보가 되도록 Enemy 타입·"Enemy" 태그 대신 공통 기반(CombatTarget)으로 찾는다.
+        CombatTarget enemy = other.GetComponentInParent<CombatTarget>();
+        if (enemy == null || enemy.IsDead ||
             !enemy.isActiveAndEnabled) return;
 
         if (!detectedColliders.TryGetValue(enemy, out HashSet<Collider> colliders))
         {
             colliders = new HashSet<Collider>();
             detectedColliders.Add(enemy, colliders);
-            enemy.OnEnemyDied += RemovePriorityQueueElements;
+            enemy.AddDeathListener(DeathHandler);
             PriorityQueueEnqueue(enemy);
         }
         colliders.Add(other);
@@ -150,57 +156,49 @@ public class TurretObject : MonoBehaviour
 
     private void OnTriggerExit(Collider other)
     {
-        Enemy enemy = other.GetComponentInParent<Enemy>();
+        CombatTarget enemy = other.GetComponentInParent<CombatTarget>();
         if (enemy == null || !detectedColliders.TryGetValue(enemy, out HashSet<Collider> colliders)) return;
         colliders.Remove(other);
         if (colliders.Count == 0) RemovePriorityQueueElements(enemy);
     }
 
-    private void Attack(GameObject target)
+    // 적 종류와 관계없이 대상의 조준점으로 돌아 쏜다. 예전에는 태그로 보스/일반 적을 나눴지만 보스는 후보가 되지 못했다.
+    private void Attack(CombatTarget target)
     {
         if (target == null) return;
-        if (target.CompareTag("BossEnemy"))
+        Vector3 direction = target.AimPoint.position - transform.position;
+        if (direction.sqrMagnitude > 0.0001f)
         {
-            Vector3 direction = target.transform.position - transform.position;
-            Quaternion lookRotation2 = Quaternion.LookRotation(direction);
-            transform.rotation = Quaternion.Slerp(transform.rotation, lookRotation2, Time.deltaTime * 5f);
-            currentRateOfFire += Time.deltaTime;
-
-            if (currentRateOfFire >= rateOfFire)
-            {
-                GameObject currentBullet = Instantiate(bulletPrefab, firePos.position, firePos.rotation);
-                Rigidbody rb = currentBullet.GetComponent<Rigidbody>();
-                rb.AddForce(firePos.forward * 2f, ForceMode.Impulse);
-                currentRateOfFire = 0;
-            }
-        }
-
-        if (target.CompareTag("Enemy"))
-        {
-            Enemy enemy = target.GetComponent<Enemy>();
-            Vector3 direction = enemy.EnemyBody.transform.position - transform.position;
             Quaternion lookRotation = Quaternion.LookRotation(direction);
             transform.rotation = Quaternion.Slerp(transform.rotation, lookRotation, Time.deltaTime * 5f);
-            currentRateOfFire += Time.deltaTime;
+        }
+        currentRateOfFire += Time.deltaTime;
 
-            if (currentRateOfFire >= rateOfFire)
-            {
-                GameObject currentBullet = Instantiate(bulletPrefab, firePos.position, firePos.rotation);
-                Rigidbody rb = currentBullet.GetComponent<Rigidbody>();
-                rb.AddForce(firePos.forward * 2f, ForceMode.Impulse);
-                currentRateOfFire = 0;
-            }
+        if (currentRateOfFire >= rateOfFire)
+        {
+            Fire();
+            currentRateOfFire = 0;
         }
     }
 
-    private void PriorityQueueEnqueue(Enemy enemy)
+    private void Fire()
+    {
+        GameObject currentBullet = Instantiate(bulletPrefab, firePos.position, firePos.rotation);
+        Bullet bullet = currentBullet.GetComponent<Bullet>();
+        if (bullet != null)
+            bullet.Damage = drone != null && drone.Owner != null ? drone.Owner.BulletDamage : defaultDamage;
+        Rigidbody rb = currentBullet.GetComponent<Rigidbody>();
+        rb.AddForce(firePos.forward * 2f, ForceMode.Impulse);
+    }
+
+    private void PriorityQueueEnqueue(CombatTarget enemy)
     {
         if (heapIndex.ContainsKey(enemy)) return;
 
         if (currentQueueCount >= queueMaxSize)
         {
             queueMaxSize *= 2;
-            Enemy[] newQueue = new Enemy[queueMaxSize];
+            CombatTarget[] newQueue = new CombatTarget[queueMaxSize];
             System.Array.Copy(priorityQueue, newQueue, currentQueueCount);
             priorityQueue = newQueue;
         }
@@ -228,7 +226,7 @@ public class TurretObject : MonoBehaviour
         }
     }
 
-    private float GetSquaredDistance(Enemy enemy)
+    private float GetSquaredDistance(CombatTarget enemy)
     {
         return enemy == null ? float.PositiveInfinity :
             (enemy.transform.position - transform.position).sqrMagnitude;
@@ -254,14 +252,14 @@ public class TurretObject : MonoBehaviour
 
     private void Swap(int index1, int index2)
     {
-        Enemy temp = priorityQueue[index1];
+        CombatTarget temp = priorityQueue[index1];
         priorityQueue[index1] = priorityQueue[index2];
         priorityQueue[index2] = temp;
         heapIndex[priorityQueue[index1]] = index1;
         heapIndex[priorityQueue[index2]] = index2;
     }
 
-    private void RemovePriorityQueueElements(Enemy targetEnemy)
+    private void RemovePriorityQueueElements(CombatTarget targetEnemy)
     {
         // Unity's destroyed objects still have managed references usable as dictionary keys.
         if (ReferenceEquals(targetEnemy, null) || !heapIndex.TryGetValue(targetEnemy, out int index)) return;
@@ -276,10 +274,10 @@ public class TurretObject : MonoBehaviour
 
     private void RemoveCandidateAt(int index)
     {
-        Enemy enemy = priorityQueue[index];
+        CombatTarget enemy = priorityQueue[index];
         if (enemy != null)
         {
-            enemy.OnEnemyDied -= RemovePriorityQueueElements;
+            enemy.RemoveDeathListener(DeathHandler);
         }
         detectedColliders.Remove(enemy);
         heapIndex.Remove(enemy);
@@ -296,7 +294,7 @@ public class TurretObject : MonoBehaviour
         // Compact without per-removal sifting, then rebuild once: O(n + collider count).
         for (int i = 0; i < currentQueueCount;)
         {
-            Enemy enemy = priorityQueue[i];
+            CombatTarget enemy = priorityQueue[i];
             if (enemy == null || enemy.IsDead || !enemy.isActiveAndEnabled)
             {
                 RemoveCandidateAt(i);

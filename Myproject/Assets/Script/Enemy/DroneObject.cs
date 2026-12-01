@@ -15,8 +15,15 @@ public class DroneObject : MonoBehaviour
     public delegate void DistanceEventHandler();
     public event DistanceEventHandler OnPlayerTooFar;
 
+    /// <summary>드론의 주인. 따라가는 대상이자 터렛 데미지의 기준이다.</summary>
+    public Player Owner { get; private set; }
+
     /// <summary>따라갈 플레이어. 생성하는 쪽(ItemBox, SpawnManager)이 Instantiate 직후 넘겨 준다.</summary>
-    public void SetTarget(Transform target) { agentTarget = target; }
+    public void SetOwner(Player owner)
+    {
+        Owner = owner;
+        agentTarget = owner != null ? owner.transform : null;
+    }
 
     // Start is called before the first frame update
     void Start()

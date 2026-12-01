@@ -24,12 +24,14 @@ public struct EnemyData
     }
 }
 
-public class Enemy : MonoBehaviour
+public class Enemy : CombatTarget
 { 
     [Header("Movement Settings")]
     [SerializeField] protected float walkSpeed = 1f; // 걷기 속도
     [SerializeField] protected float chaseSpeed = 6f; // 추격 속도
-    [SerializeField] protected float roamRange = 180.0f; // 배회 범위
+    [SerializeField] protected float roamRange = 180.0f; // 배회 범위(스폰 지점 기준 반지름)
+    [SerializeField] protected float roamSampleDistance = 5f; // 고른 점에서 이 거리 안의 NavMesh 위치를 찾는다
+    [SerializeField] protected int roamPickAttempts = 5; // NavMesh 위 점을 못 찾으면 다시 고르는 횟수
     [SerializeField] protected float moveInterval = 1.0f; // 이동 간격
     [SerializeField] protected float rotationSpeed = 3f; // 회전 속도
 
@@ -41,7 +43,7 @@ public class Enemy : MonoBehaviour
     [Header("Stats")]
     [SerializeField] protected float currentHP = 100; // 현재 체력
     public int EnemyID { get; set; } // 적 ID
-    public bool IsDead => currentHP <= 0 || enemyState == EnemyState.Die;
+    public override bool IsDead => currentHP <= 0 || enemyState == EnemyState.Die;
 
     // 감지는 트리거 대신 거리로 판정한다(EnemySenses 참고). 앞쪽은 멀리, 옆·뒤는 가까이에서만 알아챈다.
     [Header("Senses")]
@@ -65,6 +67,8 @@ public class Enemy : MonoBehaviour
     protected float AlertDistance => loseDistance;
 
     protected Player targetPlayer;
+    // 마지막으로 이 적을 쏜 플레이어. 처치 보상을 줄 대상이다(멀티플레이에서 막타를 친 플레이어가 받도록).
+    private Player lastAttacker;
     protected bool inAttackRange;
     private float nextSenseTime;
     private float aggroUntil;
@@ -87,6 +91,7 @@ public class Enemy : MonoBehaviour
     [SerializeField] protected Slider hpBar; // 체력바 UI
     [SerializeField] protected Transform enemyBody; // 적 모델
     public Transform EnemyBody { get { return enemyBody; } }
+    public override Transform AimPoint => enemyBody != null ? enemyBody : transform;
 
     protected Animator anim; // 애니메이터
 
@@ -96,12 +101,23 @@ public class Enemy : MonoBehaviour
     private HealthBar healthBar; // 체력바 스크립트
     private Coroutine currentCoroutine;
 
+    // 배회의 중심. 월드 원점이 아니라 생성된 위치를 기준으로 돌아다닌다.
+    private Vector3 spawnPosition;
+    private System.Random roamRandom;
+
+    /// <summary>배회 난수 시드. 스포너가 생성 직후(Start 전) 넣으면 같은 시드에서 같은 경로를 고른다.</summary>
+    public void SetRoamSeed(int seed) { roamRandom = new System.Random(seed); }
+
     // Start is called before the first frame update
     protected virtual void Start()
     {
         agent = GetComponent<NavMeshAgent>();
         anim = GetComponent<Animator>();
         enemyState = EnemyState.Idle;
+
+        spawnPosition = transform.position;
+        // 시드를 받지 않았으면 Unity 난수에서 시드를 만든다(기존처럼 적마다 다른 경로).
+        if (roamRandom == null) roamRandom = new System.Random(Random.Range(int.MinValue, int.MaxValue));
 
         healthBar = new HealthBar(hpBar, MaxHP, true);
         healthBar.Hide();
@@ -320,16 +336,23 @@ public class Enemy : MonoBehaviour
         enemyBody.rotation = Quaternion.Slerp(enemyBody.rotation, goal, Time.deltaTime * bodyTurnSpeed);
     }
 
-    /// <param name="attacker">쏜 플레이어. 터렛·드론처럼 모르면 null.</param>
-    public void TakeDamage(int damage, Player attacker = null)
+    public override void AddDeathListener(System.Action<CombatTarget> listener) { OnEnemyDied += new EnemyDied(listener); }
+    public override void RemoveDeathListener(System.Action<CombatTarget> listener) { OnEnemyDied -= new EnemyDied(listener); }
+
+    /// <param name="info">Attacker는 쏜 플레이어(터렛·드론처럼 모르면 null), Direction은 공격이 날아온 방향.</param>
+    public override void TakeDamage(DamageInfo info)
     {
+        Player attacker = info.Attacker;
         if (currentHP <= 0)
         {
             enemyState = EnemyState.Die;
             return;
         }
 
-        currentHP -= damage;
+        currentHP -= info.Amount;
+        if (attacker != null) lastAttacker = attacker;
+        // 맞은 방향을 바라본다. 예전에는 탄환이 TakeDamage 뒤에 LookAtDirection을 따로 불렀다.
+        if (info.Direction.sqrMagnitude > 0.0001f) LookAtDirection(-info.Direction);
 
         anim.SetTrigger("GetHit");
         if (hpBar != null)
@@ -379,11 +402,19 @@ public class Enemy : MonoBehaviour
         enemyState = EnemyState.Hit;
     }
 
+    // 스폰 지점 주변에서 NavMesh 위의 점을 고른다. 못 찾으면 제자리에 머문다(NavMesh 밖 목적지로 경로 계산이 실패하지 않게).
     private void ReSetDestination()
     {
-        float randomX = Random.Range(-roamRange, roamRange);
-        float randomZ = Random.Range(-roamRange, roamRange);
-        destination = new Vector3(randomX, 0f, randomZ);
+        for (int i = 0; i < roamPickAttempts; i++)
+        {
+            Vector3 candidate = EnemyRoaming.PickPointInRadius(spawnPosition, roamRange, roamRandom);
+            if (NavMesh.SamplePosition(candidate, out NavMeshHit hit, roamSampleDistance, agent.areaMask))
+            {
+                destination = hit.position;
+                return;
+            }
+        }
+        destination = transform.position;
     }
 
     private void SimpleMove()
@@ -413,6 +444,17 @@ public class Enemy : MonoBehaviour
         Vector3 direction = target.position - enemyBody.position;
         Quaternion lookRotation = Quaternion.LookRotation(direction.normalized);
         enemyBody.rotation = Quaternion.Slerp(enemyBody.rotation, lookRotation, Time.deltaTime * rotationSpeed);
+    }
+
+    /// <summary>
+    /// 처치 보상. 마지막으로 쏜 플레이어 → 쫓던 플레이어 → 로컬 플레이어 순으로 받을 대상을 정한다.
+    /// 터렛·드론만으로 처치하면 쏜 플레이어를 모르므로 뒤의 순서로 넘어간다(예전에는 항상 전역 돈에 더했다).
+    /// </summary>
+    protected void GiveReward(int amount)
+    {
+        Player receiver = lastAttacker != null ? lastAttacker : targetPlayer;
+        if (receiver == null && GameManager.Instance != null) receiver = GameManager.Instance.Player;
+        if (receiver != null) receiver.AddMoney(amount);
     }
 
     protected virtual void Die()
