@@ -36,6 +36,9 @@ public class Player : MonoBehaviour
     [SerializeField] private float attackRotationSpeed = 1000.0f; // 공격 시 회전 속도
     [SerializeField] private float maxHP = 100; // 최대 체력
     private float currentHP = 100; // 현재 체력
+    // 돈과 총알 데미지는 플레이어마다 따로 가진다. 예전에는 GameManager의 전역 값이라 플레이어가 둘이면 공유됐다.
+    [SerializeField] private int money = 0; // 보유 자금
+    [SerializeField] private int bulletDamage = 10; // 총알 데미지(데미지 버프로 증가)
 
     [Header("References")]
     [SerializeField] private Slider hpBar; // 체력바 UI
@@ -81,8 +84,7 @@ public class Player : MonoBehaviour
 
     public static event System.Action OnPlayerDeath;
 
-    // 경직이 끝나는 시각. GameManager.canPlayerMove는 UI 상태로 매 프레임 다시 계산되므로
-    // 경직을 거기에 쓰면 다음 프레임에 풀린다. 경직은 플레이어가 직접 소유한다.
+    // 경직이 끝나는 시각. 경직은 플레이어가 직접 소유한다(예전에는 GameManager.canPlayerMove에 써서 다음 프레임에 풀렸다).
     private float stunEndTime = -1f;
     public bool IsStunned => Time.time < stunEndTime;
 
@@ -90,7 +92,10 @@ public class Player : MonoBehaviour
     /// <summary>살아 있는지. 적이 대상을 고르거나 놓칠 때 쓴다.</summary>
     public bool IsAlive => playerState != PlayerState.Die;
 
-    public bool CanAct => playerState != PlayerState.Die && !IsStunned && GameManager.Instance.canPlayerMove;
+    public bool CanAct => playerState != PlayerState.Die && !IsStunned && !GameManager.Instance.IsUIOpen;
+
+    public int Money => money;
+    public int BulletDamage => bulletDamage;
 
     /// <summary>대시 중인지. 대시 중에는 사격하지 않는다.</summary>
     public bool IsDashing => isDash;
@@ -117,6 +122,7 @@ public class Player : MonoBehaviour
 
         // Awake에서는 GameManager가 아직 없을 수 있다(Player의 실행 순서가 더 빠름). Start에서는 모든 Awake가 끝나 있다.
         GameManager.Instance.RegisterPlayer(this);
+        UIManager.Instance.UpdateMoneyText(money);
     }
 
     private void OnDestroy()
@@ -139,7 +145,7 @@ public class Player : MonoBehaviour
             return;
         }
 
-        if (!GameManager.Instance.canPlayerMove) return;
+        if (GameManager.Instance.IsUIOpen) return;
 
         // 경직 중에는 시점 회전과 중력(넉백 후 낙하)만 처리한다.
         if (IsStunned)
@@ -505,7 +511,7 @@ public class Player : MonoBehaviour
         if (other.CompareTag("DamageBuff"))
         {
             theInventory.AcquireItem(other.gameObject.transform.GetComponent<ItemManager>().damageBuff, 1);
-            GameManager.Instance.bulletDamage += 2;
+            bulletDamage += 2;
             other.gameObject.SetActive(false);
             Destroy(other.gameObject);
         }
@@ -520,7 +526,29 @@ public class Player : MonoBehaviour
     public void GivingHPAndGetMoney(float hp, int money)
     {
         currentHP -= hp;
-        GameManager.Instance.money += money;
+        AddMoney(money);
+    }
+
+    public void AddMoney(int amount)
+    {
+        money += amount;
+        UIManager.Instance.UpdateMoneyText(money);
+    }
+
+    /// <summary>돈이 충분하면 빼고 true. 확인과 차감을 한 번에 해서 구매하는 쪽마다 검사를 반복하지 않게 한다.</summary>
+    public bool TrySpendMoney(int amount)
+    {
+        if (money < amount) return false;
+        money -= amount;
+        UIManager.Instance.UpdateMoneyText(money);
+        return true;
+    }
+
+    /// <summary>저장 데이터를 불러올 때 쓴다.</summary>
+    public void SetMoney(int amount)
+    {
+        money = amount;
+        UIManager.Instance.UpdateMoneyText(money);
     }
 
     public float GetHP() { return currentHP; }

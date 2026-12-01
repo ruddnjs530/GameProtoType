@@ -80,7 +80,7 @@ public class SpawnManager : MonoBehaviour
             if (dronePrefab != null)
             {
                 GameObject drone = Instantiate(dronePrefab, player.transform.position, player.transform.rotation);
-                drone.GetComponent<DroneObject>().SetTarget(player.transform);
+                drone.GetComponent<DroneObject>().SetOwner(player);
             }
         }
     }

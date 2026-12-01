@@ -34,7 +34,7 @@ public class SaveAndLoad : MonoBehaviour
         {
             hp = player.GetHP(),
             maxHp = player.GetMaxHP(),
-            money = GameManager.Instance.money,
+            money = player.Money,
             droneCount = SpawnManager.Instance.GetDroneCount(),
         };
 
@@ -75,8 +75,7 @@ public class SaveAndLoad : MonoBehaviour
         // 최대 HP를 먼저 설정해야 현재 HP와 HP바 비율이 올바르게 계산된다.
         player.SetMaxHP(saveData.maxHp);
         player.SetHP(saveData.hp);
-        GameManager.Instance.money = saveData.money;
-        UIManager.Instance.UpdateMoneyText(GameManager.Instance.money);
+        player.SetMoney(saveData.money);
         SpawnManager.Instance.SetDrone(saveData.droneCount, player);
 
         // 기존 슬롯을 비운 뒤 채운다. 비우지 않으면 이전 내용과 섞인다.

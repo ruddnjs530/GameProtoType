@@ -38,7 +38,7 @@ public class NormalEnemy : Enemy
 
     protected override void Die()
     {
-        GameManager.Instance.IncreaseMoney(rewardMoney);
+        GiveReward(rewardMoney);
         base.Die();
     }
 }

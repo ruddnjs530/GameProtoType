@@ -14,14 +14,15 @@ public class GameManager : MonoBehaviour
     public const string BossSceneName = "BossScene";
 
     [Header("Game Settings")]
-    public bool canPlayerMove = true; // 플레이어 이동 가능 여부
     public bool isOpenInventory = false; // 인벤토리 열림 상태
     public bool isMenuOpen = false; // 메뉴 열림 상태
-    public bool isPlayerAlive = true; // 플레이어 생존 여부
 
-    [Header("Player Stats")]
-    public int money = 0; // 보유 자금
-    public int bulletDamage = 10; // 총알 데미지
+    /// <summary>
+    /// 인벤토리나 메뉴가 열려 있는지. 열려 있으면 로컬 플레이어의 입력을 막는다.
+    /// 예전에는 이 값을 canPlayerMove 필드에 매 프레임 덮어써서, 다른 곳에서 쓴 경직 값이 다음 프레임에 지워졌다.
+    /// 돈·총알 데미지·생존 여부는 플레이어마다 달라야 하므로(멀티플레이) Player가 가진다.
+    /// </summary>
+    public bool IsUIOpen => isOpenInventory || isMenuOpen;
 
     [Header("Effects")]
     [SerializeField] private ParticleSystem hitParticle; // 피격 효과
@@ -122,8 +123,7 @@ public class GameManager : MonoBehaviour
     // Start is called before the first frame update
     void Start()
     {
-        Cursor.lockState = CursorLockMode.Locked;;
-        UIManager.Instance.UpdateMoneyText(money);
+        Cursor.lockState = CursorLockMode.Locked;
 
         BossEnemy.OnBossDeath += BossDeath;
         Player.OnPlayerDeath += PlayerDeath;
@@ -132,19 +132,11 @@ public class GameManager : MonoBehaviour
     // Update is called once per frame
     void Update()
     {
-        if (isOpenInventory || isMenuOpen)
-        {
-            Cursor.lockState = CursorLockMode.None;
-            canPlayerMove = false;
-        }   
-        else
-        {
-            Cursor.lockState = CursorLockMode.Locked;
-            canPlayerMove = true;
-        }
+        // UI가 열려 있을 때만 커서를 푼다. 플레이어 입력 차단은 Player가 IsUIOpen을 읽어 판단한다.
+        Cursor.lockState = IsUIOpen ? CursorLockMode.None : CursorLockMode.Locked;
     }
 
-    private void HandleBulletHit(Vector3 hitPosition)
+    private void HandleBulletHit(Vector3 hitPosition, int damage)
     {
         if (hitParticle != null)
         {
@@ -157,7 +149,7 @@ public class GameManager : MonoBehaviour
             }
         }
 
-        UIManager.Instance.ShowDamageText(hitPosition, bulletDamage);
+        UIManager.Instance.ShowDamageText(hitPosition, damage);
     }
 
     // MakeRandomPosition 함수는 UIManager로 이동됨 -> 제거
@@ -170,7 +162,6 @@ public class GameManager : MonoBehaviour
 
     private void PlayerDeath()
     {
-        isPlayerAlive = false;
         EndRunAfterDelay("GameOverScene", gameOverDelay);
     }
 
@@ -233,21 +224,4 @@ public class GameManager : MonoBehaviour
         while (Player == null) yield return null;
         TravelToBossScene(Player);
     }
-
-    public void IncreaseMoney(int price)
-    {
-        money += price;
-        UIManager.Instance.UpdateMoneyText(money);
-    }
-
-    public void DecreaseMoney(int price)
-    {
-        money -= price;
-        UIManager.Instance.UpdateMoneyText(money);
-    }
-
-    public void UpdateMoney()
-    {
-        UIManager.Instance.UpdateMoneyText(money);
-    }  
 }

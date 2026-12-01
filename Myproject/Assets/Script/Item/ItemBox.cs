@@ -21,18 +21,18 @@ public class ItemBox : MonoBehaviour
     // Update is called once per frame
     void Update()
     {
-        if (isPlayerEnter && InputManager.Instance.IsInteract && GameManager.Instance.money >= itemPrice)
+        if (isPlayerEnter && InputManager.Instance.IsInteract && player != null && player.Money >= itemPrice)
         {
             GameObject item = Instantiate(items[Random.Range(0,items.Length)], transform.position, Quaternion.identity);
 
             DroneObject drone = item.GetComponent<DroneObject>();
             if (drone != null)
             {
-                drone.SetTarget(player.transform);
+                drone.SetOwner(player);
                 SpawnManager.Instance.AddDrone();
             }
 
-            GameManager.Instance.DecreaseMoney(itemPrice);
+            player.TrySpendMoney(itemPrice);
             Destroy(gameObject);
         }
     }

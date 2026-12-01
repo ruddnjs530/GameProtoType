@@ -25,6 +25,8 @@ public class TurretObject : MonoBehaviour
     private readonly Dictionary<Enemy, HashSet<Collider>> detectedColliders =
         new Dictionary<Enemy, HashSet<Collider>>();
     private DroneObject drone;
+    // 드론에 달리지 않은 터렛(현재 씬에는 없음)의 데미지. 드론 터렛은 주인 플레이어의 데미지를 따른다(예전 전역 bulletDamage와 같은 값).
+    [SerializeField] private int defaultDamage = 10;
 
     public delegate void AttackStateHandler();
     public event AttackStateHandler OnIsAttack;
@@ -168,9 +170,7 @@ public class TurretObject : MonoBehaviour
 
             if (currentRateOfFire >= rateOfFire)
             {
-                GameObject currentBullet = Instantiate(bulletPrefab, firePos.position, firePos.rotation);
-                Rigidbody rb = currentBullet.GetComponent<Rigidbody>();
-                rb.AddForce(firePos.forward * 2f, ForceMode.Impulse);
+                Fire();
                 currentRateOfFire = 0;
             }
         }
@@ -185,12 +185,20 @@ public class TurretObject : MonoBehaviour
 
             if (currentRateOfFire >= rateOfFire)
             {
-                GameObject currentBullet = Instantiate(bulletPrefab, firePos.position, firePos.rotation);
-                Rigidbody rb = currentBullet.GetComponent<Rigidbody>();
-                rb.AddForce(firePos.forward * 2f, ForceMode.Impulse);
+                Fire();
                 currentRateOfFire = 0;
             }
         }
+    }
+
+    private void Fire()
+    {
+        GameObject currentBullet = Instantiate(bulletPrefab, firePos.position, firePos.rotation);
+        Bullet bullet = currentBullet.GetComponent<Bullet>();
+        if (bullet != null)
+            bullet.Damage = drone != null && drone.Owner != null ? drone.Owner.BulletDamage : defaultDamage;
+        Rigidbody rb = currentBullet.GetComponent<Rigidbody>();
+        rb.AddForce(firePos.forward * 2f, ForceMode.Impulse);
     }
 
     private void PriorityQueueEnqueue(Enemy enemy)

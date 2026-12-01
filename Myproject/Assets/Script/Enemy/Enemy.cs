@@ -65,6 +65,8 @@ public class Enemy : MonoBehaviour
     protected float AlertDistance => loseDistance;
 
     protected Player targetPlayer;
+    // 마지막으로 이 적을 쏜 플레이어. 처치 보상을 줄 대상이다(멀티플레이에서 막타를 친 플레이어가 받도록).
+    private Player lastAttacker;
     protected bool inAttackRange;
     private float nextSenseTime;
     private float aggroUntil;
@@ -330,6 +332,7 @@ public class Enemy : MonoBehaviour
         }
 
         currentHP -= damage;
+        if (attacker != null) lastAttacker = attacker;
 
         anim.SetTrigger("GetHit");
         if (hpBar != null)
@@ -413,6 +416,17 @@ public class Enemy : MonoBehaviour
         Vector3 direction = target.position - enemyBody.position;
         Quaternion lookRotation = Quaternion.LookRotation(direction.normalized);
         enemyBody.rotation = Quaternion.Slerp(enemyBody.rotation, lookRotation, Time.deltaTime * rotationSpeed);
+    }
+
+    /// <summary>
+    /// 처치 보상. 마지막으로 쏜 플레이어 → 쫓던 플레이어 → 로컬 플레이어 순으로 받을 대상을 정한다.
+    /// 터렛·드론만으로 처치하면 쏜 플레이어를 모르므로 뒤의 순서로 넘어간다(예전에는 항상 전역 돈에 더했다).
+    /// </summary>
+    protected void GiveReward(int amount)
+    {
+        Player receiver = lastAttacker != null ? lastAttacker : targetPlayer;
+        if (receiver == null && GameManager.Instance != null) receiver = GameManager.Instance.Player;
+        if (receiver != null) receiver.AddMoney(amount);
     }
 
     protected virtual void Die()
