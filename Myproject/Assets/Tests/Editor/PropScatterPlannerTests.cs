@@ -96,6 +96,29 @@ public class PropScatterPlannerTests
     }
 
     [Test]
+    public void IsFarFromAll_RejectsPointsCloserThanMinDistance()
+    {
+        // 아이템 상자처럼 같은 그룹끼리 최소 거리를 두는 판정
+        MethodInfo far = Assembly.Load("Assembly-CSharp").GetType("PropScatterPlanner", true)
+            .GetMethod("IsFarFromAll", BindingFlags.Public | BindingFlags.Static);
+        var points = new List<Vector2> { new Vector2(0f, 0f), new Vector2(30f, 0f) };
+        Assert.IsFalse((bool)far.Invoke(null, new object[] { points, new Vector2(10f, 0f), 20f }));
+        Assert.IsTrue((bool)far.Invoke(null, new object[] { points, new Vector2(15f, 25f), 20f }));
+        Assert.IsTrue((bool)far.Invoke(null, new object[] { new List<Vector2>(), Vector2.zero, 20f }));
+    }
+
+    [Test]
+    public void EarlierEntriesClaimSpaceFirst()
+    {
+        // 상자 그룹(앞 항목)이 소품(뒤 항목)보다 먼저 배치돼야 공간이 부족해도 상자가 빠지지 않는다.
+        var placed = Plan(11, new[] { 6, 400 }, new[] { 3f, 2f }, null, Vector2.zero, new Vector2(60f, 60f));
+        int boxes = 0;
+        foreach (P p in placed) if (p.entry == 0) boxes++;
+        Assert.AreEqual(6, boxes);
+        for (int i = 0; i < 6; i++) Assert.AreEqual(0, placed[i].entry);
+    }
+
+    [Test]
     public void NeverPlacesMoreThanRequested_AndStopsWhenFull()
     {
         // 영역 10x10에 반지름 5짜리 100개는 들어갈 수 없다. 무한 루프 없이 가능한 만큼만 놓는다.
