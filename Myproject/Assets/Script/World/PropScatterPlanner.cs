@@ -58,6 +58,15 @@ public static class PropScatterPlanner
         return true;
     }
 
+    /// <summary>p가 기존 점들과 모두 minDistance 이상 떨어져 있는지. 같은 종류(아이템 상자 등)를 맵 전체에 흩어 놓을 때 쓴다.</summary>
+    public static bool IsFarFromAll(IReadOnlyList<Vector2> points, Vector2 p, float minDistance)
+    {
+        float min2 = minDistance * minDistance;
+        for (int i = 0; i < points.Count; i++)
+            if ((points[i] - p).sqrMagnitude < min2) return false;
+        return true;
+    }
+
     /// <summary>
     /// 항목 순서대로 counts[i]개씩 배치를 시도한다. 큰 소품(나무)을 앞에 두면 큰 것부터 자리를 잡는다.
     /// tryPlace는 호출자가 씬 조건(지면·경사·금지 구역 등)을 검사하고 실제로 놓았으면 true를 돌려준다.
