@@ -897,6 +897,21 @@ MonoBehaviour:
     radius: 3
   - target: {fileID: 1926004605}
     radius: 3
+  relocateGroups:
+  - label: Item Boxes
+    targets:
+    - {fileID: 620750071}
+    - {fileID: 207202204}
+    - {fileID: 1817448274}
+    - {fileID: 1014346094}
+    - {fileID: 1637441342}
+    - {fileID: 1926004605}
+    footprintRadius: 2.5
+    minDistanceBetween: 25
+    maxSlopeAngle: 15
+    requireNavMesh: 1
+    reachableFrom: {fileID: 122299320}
+    randomYaw: 1
   entries:
   - label: Trees
     variants:
@@ -3219,7 +3234,7 @@ Transform:
   m_GameObject: {fileID: 564663695}
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: 0, y: 0.62635183, z: -3.9033463}
+  m_LocalPosition: {x: 1.2, y: 0.5, z: -4.2}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
