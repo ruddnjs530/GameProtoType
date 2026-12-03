@@ -897,6 +897,21 @@ MonoBehaviour:
     radius: 3
   - target: {fileID: 1926004605}
     radius: 3
+  relocateGroups:
+  - label: Item Boxes
+    targets:
+    - {fileID: 620750071}
+    - {fileID: 207202204}
+    - {fileID: 1817448274}
+    - {fileID: 1014346094}
+    - {fileID: 1637441342}
+    - {fileID: 1926004605}
+    footprintRadius: 2.5
+    minDistanceBetween: 25
+    maxSlopeAngle: 15
+    requireNavMesh: 1
+    reachableFrom: {fileID: 122299320}
+    randomYaw: 1
   entries:
   - label: Trees
     variants:
