@@ -897,6 +897,21 @@ MonoBehaviour:
     radius: 3
   - target: {fileID: 1926004605}
     radius: 3
+  relocateGroups:
+  - label: Item Boxes
+    targets:
+    - {fileID: 620750071}
+    - {fileID: 207202204}
+    - {fileID: 1817448274}
+    - {fileID: 1014346094}
+    - {fileID: 1637441342}
+    - {fileID: 1926004605}
+    footprintRadius: 2.5
+    minDistanceBetween: 25
+    maxSlopeAngle: 15
+    requireNavMesh: 1
+    reachableFrom: {fileID: 122299320}
+    randomYaw: 1
   entries:
   - label: Trees
     variants:
@@ -3219,7 +3234,7 @@ Transform:
   m_GameObject: {fileID: 564663695}
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: 0, y: 0.62635183, z: -3.9033463}
+  m_LocalPosition: {x: 1.2, y: 0.5, z: -4.2}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -3245,7 +3260,7 @@ MonoBehaviour:
   m_Priority: 10
   m_StandbyUpdate: 2
   m_LookAt: {fileID: 0}
-  m_Follow: {fileID: 0}
+  m_Follow: {fileID: 1839985888}
   m_Lens:
     FieldOfView: 60
     OrthographicSize: 5
@@ -6155,17 +6170,17 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   Damping: {x: 0, y: 0, z: 0}
-  ShoulderOffset: {x: 0, y: 0, z: 0}
+  ShoulderOffset: {x: 1.2, y: 0.1, z: 0}
   VerticalArmLength: 0.4
   CameraSide: 1
-  CameraDistance: 2
+  CameraDistance: 4.2
   CameraCollisionFilter:
     serializedVersion: 2
-    m_Bits: 0
+    m_Bits: 1089
   IgnoreTag: 
-  CameraRadius: 0.2
+  CameraRadius: 0.25
   DampingIntoCollision: 0
-  DampingFromCollision: 2
+  DampingFromCollision: 0.5
 --- !u!114 &936327937
 MonoBehaviour:
   m_ObjectHideFlags: 3
@@ -6469,7 +6484,7 @@ Transform:
   m_GameObject: {fileID: 963194225}
   serializedVersion: 2
   m_LocalRotation: {x: -0.059149064, y: 0, z: 0, w: 0.99824923}
-  m_LocalPosition: {x: 1.17, y: 2.951019, z: -46.65}
+  m_LocalPosition: {x: 2.37, y: 2.7905192, z: -46.929657}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
