@@ -37,6 +37,24 @@ public class PropScatter : MonoBehaviour
         [Tooltip("프리팹 기준 높이")] public float obstacleHeight = 4f;
     }
 
+    /// <summary>
+    /// 새로 만들지 않고 씬에 이미 있는 오브젝트(아이템 상자 등)를 시드 기반 위치로 옮기는 그룹.
+    /// 소품보다 먼저 자리를 잡으므로 나무·바위가 자동으로 이 오브젝트들을 피한다.
+    /// </summary>
+    [Serializable]
+    public class RelocateGroup
+    {
+        [Tooltip("인스펙터 구분용 이름")] public string label = "Item Boxes";
+        [Tooltip("옮길 오브젝트들. 실행 중 파괴된 것(구매한 상자)은 건너뛴다")] public Transform[] targets;
+        [Tooltip("다른 소품과 띄울 반지름(m)")] [Min(0.1f)] public float footprintRadius = 2.5f;
+        [Tooltip("같은 그룹끼리 최소 거리(m). 상자가 한곳에 몰리지 않게")] [Min(0f)] public float minDistanceBetween = 20f;
+        [Range(0f, 90f)] public float maxSlopeAngle = 15f;
+        [Tooltip("켜면 NavMesh(걸어갈 수 있는 바닥) 근처에만 놓는다")] public bool requireNavMesh = true;
+        [Tooltip("지정하면 이 위치(플레이어 시작점)에서 NavMesh 경로가 끝까지 이어지는 곳에만 놓는다. 끊긴 언덕·외곽에 놓여 못 가는 상자를 막기 위함")]
+        public Transform reachableFrom;
+        public bool randomYaw = true;
+    }
+
     [Serializable]
     public struct ExclusionZone
     {
@@ -61,6 +79,9 @@ public class PropScatter : MonoBehaviour
     [Tooltip("지면이 아닌 충돌체(상자·벽·신전)와 이 거리 안이면 놓지 않음")]
     [SerializeField] private float colliderClearance = 1f;
     [SerializeField] private ExclusionZone[] exclusionZones;
+
+    [Header("옮길 기존 오브젝트 (소품보다 먼저 배치)")]
+    [SerializeField] private RelocateGroup[] relocateGroups;
 
     [Header("소품 (위에 있는 항목부터 자리를 잡는다)")]
     [SerializeField] private Entry[] entries;
@@ -89,28 +110,135 @@ public class PropScatter : MonoBehaviour
         container = new GameObject("Generated Props").transform;
         container.SetParent(transform, false);
 
-        if (entries == null || entries.Length == 0) return;
-
         var random = new System.Random(newSeed);
-        int[] counts = new int[entries.Length];
-        float[] radii = new float[entries.Length];
-        for (int i = 0; i < entries.Length; i++)
+        PrepareRelocation();
+
+        // Planner에는 "옮길 그룹 → 소품" 순서로 한 목록처럼 넘긴다.
+        // 같은 시드·같은 난수 흐름 하나로 상자와 소품 배치가 함께 결정되고, 상자가 먼저 자리를 잡는다.
+        int groupCount = relocateGroups?.Length ?? 0;
+        int entryCount = entries?.Length ?? 0;
+        int[] counts = new int[groupCount + entryCount];
+        float[] radii = new float[groupCount + entryCount];
+        for (int g = 0; g < groupCount; g++)
+        {
+            counts[g] = relocationTargets[g].Count;
+            radii[g] = relocateGroups[g].footprintRadius;
+        }
+        for (int i = 0; i < entryCount; i++)
         {
             bool usable = entries[i].variants != null && entries[i].variants.Length > 0;
-            counts[i] = usable ? entries[i].count : 0;
-            radii[i] = entries[i].footprintRadius;
+            counts[groupCount + i] = usable ? entries[i].count : 0;
+            radii[groupCount + i] = entries[i].footprintRadius;
         }
 
         Vector2 center = new Vector2(transform.position.x, transform.position.z);
         var placed = PropScatterPlanner.Plan(center, areaSize, counts, radii, attemptsPerItem, random,
-            (index, point) => TryPlace(entries[index], point, random));
-        PlacedCount = placed.Count;
+            (index, point) => index < groupCount
+                ? TryRelocate(index, point, random)
+                : TryPlace(entries[index - groupCount], point, random));
+
+        RelocatedCount = 0;
+        foreach (ScatterPlacement p in placed) if (p.entryIndex < groupCount) RelocatedCount++;
+        PlacedCount = placed.Count - RelocatedCount;
 
         // 소품 수백 개를 하나씩 그리면 드로우콜이 크게 늘어난다. 움직이지 않으므로 같은 머티리얼끼리 묶는다.
         // (Play 중에만: 에디터에서 묶으면 메시가 합쳐진 상태로 남아 다시 생성할 때 꼬인다)
         if (Application.isPlaying) StaticBatchingUtility.Combine(container.gameObject);
 
-        Debug.Log($"[PropScatter] seed={newSeed}, placed={PlacedCount}");
+        int relocationTotal = 0;
+        foreach (var list in relocationTargets) relocationTotal += list.Count;
+        Debug.Log($"[PropScatter] seed={newSeed}, placed={PlacedCount}, relocated={RelocatedCount}/{relocationTotal}");
+    }
+
+    // ---------- 기존 오브젝트 옮기기 ----------
+
+    private readonly List<List<Transform>> relocationTargets = new List<List<Transform>>();
+    private readonly List<List<Vector2>> relocatedPositions = new List<List<Vector2>>();
+    private readonly Dictionary<Transform, float> pivotHeights = new Dictionary<Transform, float>();
+    private readonly HashSet<Transform> relocating = new HashSet<Transform>();
+
+    /// <summary>옮긴 오브젝트 수. 공간이 부족해 못 옮긴 것은 원래 자리에 남는다.</summary>
+    public int RelocatedCount { get; private set; }
+
+    private void PrepareRelocation()
+    {
+        relocationTargets.Clear();
+        relocatedPositions.Clear();
+        relocating.Clear();
+        if (relocateGroups == null) return;
+
+        foreach (RelocateGroup group in relocateGroups)
+        {
+            var list = new List<Transform>();
+            if (group.targets != null)
+                foreach (Transform t in group.targets)
+                {
+                    if (t == null) continue; // 이미 구매해서 파괴된 상자
+                    list.Add(t);
+                    relocating.Add(t);
+                    // 상자 중심이 메시 바닥면에서 얼마나 위에 있는지 기억해 두고, 옮긴 뒤 바닥면이 지면에 닿게 놓는다.
+                    // (중심 바로 아래 지면 높이로 재면 경사면에 놓였던 상자는 값이 틀어진다)
+                    if (!pivotHeights.ContainsKey(t)) pivotHeights[t] = MeasurePivotHeight(t);
+                }
+            relocationTargets.Add(list);
+            relocatedPositions.Add(new List<Vector2>());
+        }
+    }
+
+    private bool TryRelocate(int groupIndex, Vector2 point, System.Random random)
+    {
+        RelocateGroup group = relocateGroups[groupIndex];
+        List<Vector2> done = relocatedPositions[groupIndex];
+
+        // 옮기는 중인 오브젝트 자신의 금지 구역(원래 자리 기준)은 무시한다. 그렇지 않으면 원래 자리 근처를 못 쓴다.
+        if (IsInExclusionZone(point, group.footprintRadius, relocating)) return false;
+        if (!PropScatterPlanner.IsFarFromAll(done, point, group.minDistanceBetween)) return false;
+        if (!TryFindGround(point, out RaycastHit ground)) return false;
+
+        float relativeHeight = ground.point.y - transform.position.y;
+        if (relativeHeight < heightRange.x || relativeHeight > heightRange.y) return false;
+        if (Vector3.Angle(ground.normal, Vector3.up) > group.maxSlopeAngle) return false;
+        if (OverlapsNonGround(ground.point, group.footprintRadius)) return false;
+        if (group.requireNavMesh && !IsNearNavMesh(ground.point)) return false;
+        if (group.reachableFrom != null && !IsReachable(group.reachableFrom.position, ground.point)) return false;
+
+        Transform target = relocationTargets[groupIndex][done.Count];
+        float yaw = group.randomYaw ? PropScatterPlanner.Range(random, 0f, 360f) : target.eulerAngles.y;
+        pivotHeights.TryGetValue(target, out float pivotHeight);
+
+        target.SetPositionAndRotation(ground.point + Vector3.up * pivotHeight, Quaternion.Euler(0f, yaw, 0f));
+        done.Add(point);
+        return true;
+    }
+
+    private NavMeshPath reachPath;
+
+    /// <summary>from에서 to까지 NavMesh 경로가 끝까지 이어지는지. 플레이어는 CharacterController로 움직이지만
+    /// NavMesh가 "걸어서 갈 수 있는 바닥"을 나타내므로 도달 가능성의 근사로 쓴다.</summary>
+    private bool IsReachable(Vector3 from, Vector3 to)
+    {
+        if (!NavMesh.SamplePosition(from, out NavMeshHit a, 3f, NavMesh.AllAreas)) return false;
+        if (!NavMesh.SamplePosition(to, out NavMeshHit b, 1.5f, NavMesh.AllAreas)) return false;
+        reachPath ??= new NavMeshPath();
+        return NavMesh.CalculatePath(a.position, b.position, NavMesh.AllAreas, reachPath)
+               && reachPath.status == NavMeshPathStatus.PathComplete;
+    }
+
+    private static float MeasurePivotHeight(Transform t)
+    {
+        MeshRenderer[] renderers = t.GetComponentsInChildren<MeshRenderer>();
+        if (renderers.Length == 0) return 0f;
+        float minY = float.MaxValue;
+        foreach (MeshRenderer r in renderers) minY = Mathf.Min(minY, r.bounds.min.y);
+        return t.position.y - minY;
+    }
+
+    /// <summary>플레이어가 걸어서 닿을 수 있는 곳인지 대략 확인: 바로 근처에 NavMesh가 있어야 한다.</summary>
+    private static bool IsNearNavMesh(Vector3 point)
+    {
+        if (!NavMesh.SamplePosition(point, out NavMeshHit hit, 1.5f, NavMesh.AllAreas)) return false;
+        Vector2 d = new Vector2(hit.position.x - point.x, hit.position.z - point.z);
+        return d.sqrMagnitude < 1f;
     }
 
     public void Clear()
@@ -152,12 +280,13 @@ public class PropScatter : MonoBehaviour
         return true;
     }
 
-    private bool IsInExclusionZone(Vector2 point, float radius)
+    private bool IsInExclusionZone(Vector2 point, float radius, HashSet<Transform> ignore = null)
     {
         if (exclusionZones == null) return false;
         foreach (ExclusionZone zone in exclusionZones)
         {
             if (zone.target == null) continue;
+            if (ignore != null && ignore.Contains(zone.target)) continue;
             Vector2 c = new Vector2(zone.target.position.x, zone.target.position.z);
             float r = zone.radius + radius;
             if ((point - c).sqrMagnitude < r * r) return true;
