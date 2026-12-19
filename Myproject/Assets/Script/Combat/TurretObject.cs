@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
+using Unity.Profiling;
 using UnityEngine;
 
 public enum TurretState { Idle, Attack}
@@ -30,6 +31,12 @@ public class TurretObject : MonoBehaviour
     private DroneObject drone;
     // 드론에 달리지 않은 터렛(현재 씬에는 없음)의 데미지. 드론 터렛은 주인 플레이어의 데미지를 따른다(예전 전역 bulletDamage와 같은 값).
     [SerializeField] private int defaultDamage = 10;
+
+    // 타겟 탐색 비용을 Profiler에서 보기 위한 구간 표시. Profiler가 꺼져 있으면 비용이 거의 없다.
+    private static readonly ProfilerMarker UpdateTargetingMarker = new ProfilerMarker("TurretObject.UpdateTargeting");
+    private static readonly ProfilerMarker RefreshMarker = new ProfilerMarker("TurretObject.RefreshCandidates");
+    private static readonly ProfilerMarker RegisterMarker = new ProfilerMarker("TurretObject.RegisterCandidate");
+    private static readonly ProfilerMarker RemoveMarker = new ProfilerMarker("TurretObject.RemoveCandidate");
 
     public delegate void AttackStateHandler();
     public event AttackStateHandler OnIsAttack;
@@ -93,6 +100,7 @@ public class TurretObject : MonoBehaviour
 
     private void UpdateTargeting(float deltaTime)
     {
+        using var marker = UpdateTargetingMarker.Auto();
         priorityRefreshElapsed += deltaTime;
         bool refreshed = priorityRefreshElapsed >= Mathf.Max(0.01f, priorityRefreshInterval);
         if (refreshed)
@@ -138,6 +146,7 @@ public class TurretObject : MonoBehaviour
 
     private void RegisterCandidate(Collider other)
     {
+        using var marker = RegisterMarker.Auto();
         if (!isActiveAndEnabled) return;
         // 보스도 후보가 되도록 Enemy 타입·"Enemy" 태그 대신 공통 기반(CombatTarget)으로 찾는다.
         CombatTarget enemy = other.GetComponentInParent<CombatTarget>();
@@ -261,6 +270,7 @@ public class TurretObject : MonoBehaviour
 
     private void RemovePriorityQueueElements(CombatTarget targetEnemy)
     {
+        using var marker = RemoveMarker.Auto();
         // Unity's destroyed objects still have managed references usable as dictionary keys.
         if (ReferenceEquals(targetEnemy, null) || !heapIndex.TryGetValue(targetEnemy, out int index)) return;
         RemoveCandidateAt(index);
@@ -291,6 +301,7 @@ public class TurretObject : MonoBehaviour
 
     private void RefreshPriorityQueue()
     {
+        using var marker = RefreshMarker.Auto();
         // Compact without per-removal sifting, then rebuild once: O(n + collider count).
         for (int i = 0; i < currentQueueCount;)
         {
