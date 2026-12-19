@@ -56,28 +56,34 @@ public class TurretTargetingTests
     private void Call(string method, params object[] args) =>
         turret.GetType().GetMethod(method, Fields).Invoke(turret, args);
     private void Enter(Collider collider) => Call("OnTriggerEnter", collider);
-    private int Count => (int)Get("currentQueueCount");
-    private Component Top => (Component)((Array)Get("priorityQueue")).GetValue(0);
+    private System.Collections.IDictionary Candidates => (System.Collections.IDictionary)Get("detectedColliders");
+    private int Count => Candidates.Count;
+    // 갱신 주기가 지난 것처럼 UpdateTargeting을 불러 후보 정리와 최근접 선정을 한 번 돌린다.
+    private void Refresh() => Call("UpdateTargeting", 0.5f);
 
-    private void AssertHeap()
+    // 후보마다 트리거 안의 콜라이더가 하나 이상 남아 있어야 한다(비면 후보에서 빠져야 함).
+    private void AssertCandidates()
     {
-        AssertIndices();
-        Array queue = (Array)Get("priorityQueue");
-        for (int i = 1; i < Count; i++)
+        // foreach는 제네릭 Dictionary의 KeyValuePair를 내놓으므로 IDictionaryEnumerator로 직접 순회한다.
+        System.Collections.IDictionaryEnumerator entry = Candidates.GetEnumerator();
+        while (entry.MoveNext())
         {
-            Component child = (Component)queue.GetValue(i);
-            Component parent = (Component)queue.GetValue((i - 1) / 2);
-            Assert.LessOrEqual((parent.transform.position - turret.transform.position).sqrMagnitude,
-                (child.transform.position - turret.transform.position).sqrMagnitude);
+            Assert.IsNotNull(entry.Key);
+            Assert.Greater(((ICollection<Collider>)entry.Value).Count, 0);
         }
     }
 
-    private void AssertIndices()
+    // 브루트포스로 구한 가장 가까운 적과 터렛의 현재 타겟이 같은지 본다.
+    private void AssertTargetIsNearest(IEnumerable<Component> enemies)
     {
-        var indices = (System.Collections.IDictionary)Get("heapIndex");
-        Array queue = (Array)Get("priorityQueue");
-        Assert.AreEqual(Count, indices.Count);
-        for (int i = 0; i < Count; i++) Assert.AreEqual(i, indices[queue.GetValue(i)]);
+        Component expected = null;
+        float nearest = float.PositiveInfinity;
+        foreach (Component enemy in enemies)
+        {
+            float distance = (enemy.transform.position - turret.transform.position).sqrMagnitude;
+            if (distance < nearest) { nearest = distance; expected = enemy; }
+        }
+        Assert.AreEqual(expected == null ? null : expected.gameObject, Get("attackTarget"));
     }
 
     [Test]
@@ -107,18 +113,17 @@ public class TurretTargetingTests
     }
 
     [Test]
-    public void MovementOnlyRebuildsAtRefreshInterval()
+    public void MovementOnlyChangesTargetAtRefreshInterval()
     {
         Component first = CreateEnemy(1);
         Component next = CreateEnemy(3);
         Call("UpdateTargeting", 0f);
         first.transform.position = new Vector3(10, 0, 0);
         Call("UpdateTargeting", 0.49f);
-        Assert.AreEqual(first, Top);
         Assert.AreEqual(first.gameObject, Get("attackTarget"));
         Call("UpdateTargeting", 0.02f);
         Assert.AreEqual(next.gameObject, Get("attackTarget"));
-        AssertHeap();
+        AssertCandidates();
     }
 
     [Test]
@@ -130,7 +135,7 @@ public class TurretTargetingTests
         Call("OnTriggerExit", first.GetComponent<Collider>());
         Call("UpdateTargeting", 0f);
         Assert.AreEqual(next.gameObject, Get("attackTarget"));
-        AssertHeap();
+        AssertCandidates();
     }
 
     [Test]
@@ -143,46 +148,63 @@ public class TurretTargetingTests
         Call("UpdateTargeting", 0f);
         Assert.AreEqual(next.gameObject, Get("attackTarget"));
         Assert.AreEqual(1, Count);
-        AssertHeap();
+        AssertCandidates();
     }
 
     [Test]
-    public void DestroyedRootIsRemovedWithoutAttackingAndIndicesStayValid()
+    public void DestroyedTargetIsRemovedAndReplacedInSameUpdate()
     {
         Component first = CreateEnemy(1);
         Component next = CreateEnemy(2);
         Call("UpdateTargeting", 0f);
         Object.DestroyImmediate(first.gameObject);
         Call("UpdateTargeting", 0f);
-        Assert.IsNull(Get("attackTarget"));
-        Assert.AreEqual(1, Count);
-        AssertHeap();
-        Call("UpdateTargeting", 0f);
         Assert.AreEqual(next.gameObject, Get("attackTarget"));
+        Assert.AreEqual(1, Count);
+        AssertCandidates();
+    }
+
+    // 갱신 주기 사이에 타겟을 잃으면 이전 갱신 때의 순서가 아니라 지금 위치 기준으로 가장 가까운 후보를 고른다.
+    [Test]
+    public void LostTargetBetweenRefreshesSelectsCurrentNearest()
+    {
+        Component first = CreateEnemy(1);
+        CreateEnemy(3);
+        Component third = CreateEnemy(5);
+        Refresh();
+        Assert.AreEqual(first.gameObject, Get("attackTarget"));
+        third.transform.position = new Vector3(0.5f, 0, 0); // 갱신 뒤 가장 먼 적이 가장 가까워짐
+        Call("OnTriggerExit", first.GetComponent<Collider>());
+        Call("UpdateTargeting", 0.1f);
+        Assert.AreEqual(third.gameObject, Get("attackTarget"));
+        Assert.AreEqual(2, Count);
     }
 
     [Test]
-    public void ArbitraryRemovalsRepairUpwardAndDownwardAndKeepIndices()
+    public void ArbitraryRemovalsKeepRemainingCandidates()
     {
         var enemies = new List<Component>();
         foreach (float distance in new float[] { 1, 10, 2, 11, 12, 3, 4 })
             enemies.Add(CreateEnemy(distance));
-        Call("OnTriggerExit", enemies[3].GetComponent<Collider>()); // Last element moves upward.
-        AssertHeap();
-        Call("OnTriggerExit", enemies[0].GetComponent<Collider>()); // Root moves downward.
-        AssertHeap();
+        Call("OnTriggerExit", enemies[3].GetComponent<Collider>());
+        AssertCandidates();
+        Call("OnTriggerExit", enemies[0].GetComponent<Collider>()); // 가장 가까운 적
+        AssertCandidates();
         Call("OnTriggerExit", enemies[0].GetComponent<Collider>()); // Repeated removal is harmless.
         Assert.AreEqual(5, Count);
-        AssertHeap();
+        AssertCandidates();
+        Refresh();
+        Assert.AreEqual(enemies[2].gameObject, Get("attackTarget"));
     }
 
     [Test]
-    public void RandomInsertionsAndRemovalsKeepHeapAndIndicesAcrossGrowth()
+    public void RandomInsertionsAndRemovalsAlwaysSelectNearest()
     {
         var enemies = new List<Component>();
         var random = new System.Random(17);
         for (int i = 0; i < 80; i++) enemies.Add(CreateEnemy((float)random.NextDouble() * 100 + 1));
-        AssertHeap();
+        Assert.AreEqual(80, Count);
+        AssertCandidates();
         while (enemies.Count > 0)
         {
             int index = random.Next(enemies.Count);
@@ -190,29 +212,29 @@ public class TurretTargetingTests
             Call("OnTriggerExit", enemy.GetComponent<Collider>());
             enemies.RemoveAt(index);
             Assert.AreEqual(enemies.Count, Count);
-            AssertHeap();
+            AssertCandidates();
+            Refresh();
+            AssertTargetIsNearest(enemies);
         }
     }
 
     [Test]
-    public void MovingEnemiesAndTurretReorderBothHeapChildren()
+    public void MovingEnemiesAndTurretChangeNearestAtRefresh()
     {
         Component a = CreateEnemy(1);
         Component b = CreateEnemy(2);
         Component c = CreateEnemy(3);
         a.transform.position = new Vector3(9, 0, 0);
         c.transform.position = new Vector3(0.5f, 0, 0);
-        Call("RefreshPriorityQueue");
-        Assert.AreEqual(c, Top); // Right child must beat left child.
-        AssertHeap();
+        Refresh();
+        Assert.AreEqual(c.gameObject, Get("attackTarget"));
         turret.transform.position = new Vector3(8, 0, 0);
-        Call("RefreshPriorityQueue");
-        Assert.AreEqual(a, Top);
-        AssertHeap();
+        Refresh();
+        Assert.AreEqual(a.gameObject, Get("attackTarget"));
         b.transform.position = turret.transform.position;
-        Call("RefreshPriorityQueue");
-        Assert.AreEqual(b, Top);
-        AssertHeap();
+        Refresh();
+        Assert.AreEqual(b.gameObject, Get("attackTarget"));
+        AssertCandidates();
     }
 
     [Test]
@@ -256,10 +278,10 @@ public class TurretTargetingTests
         Component survivor = CreateEnemy(3);
         Set(dead, "currentHP", 0f);
         Object.DestroyImmediate(destroyed.gameObject);
-        Call("RefreshPriorityQueue");
+        Refresh();
         Assert.AreEqual(1, Count);
-        Assert.AreEqual(survivor, Top);
-        AssertHeap();
+        Assert.AreEqual(survivor.gameObject, Get("attackTarget"));
+        AssertCandidates();
         Enter(dead.GetComponent<Collider>());
         Assert.AreEqual(1, Count);
     }
@@ -280,7 +302,7 @@ public class TurretTargetingTests
         Component enemy = CreateEnemy(1);
         Collider collider = enemy.GetComponent<Collider>();
         collider.enabled = false;
-        Call("RefreshPriorityQueue");
+        Call("RefreshCandidates");
         Assert.AreEqual(0, Count);
         collider.enabled = true;
         Call("OnTriggerStay", collider);
@@ -290,7 +312,7 @@ public class TurretTargetingTests
         Call("OnDisable");
         Assert.AreEqual(0, Count);
         Assert.IsNull(enemyType.GetField("OnEnemyDied", Fields).GetValue(enemy));
-        AssertIndices();
+        Assert.IsNull(Get("attackTarget"));
     }
 
     // 보스는 Enemy가 아니고 태그도 "BossEnemy"라 예전에는 후보가 되지 못했다. 공통 기반(CombatTarget)으로 받는지 확인한다.
@@ -307,35 +329,30 @@ public class TurretTargetingTests
 
         Enter(obj.GetComponent<Collider>());
         Assert.AreEqual(2, Count);
-        Assert.AreEqual(boss, Top);
+        Assert.IsTrue(Candidates.Contains(boss));
         Call("Update");
         Assert.AreEqual(obj, Get("attackTarget"));
 
         Call("OnTriggerExit", obj.GetComponent<Collider>());
         Assert.AreEqual(1, Count);
-        Assert.AreEqual(far, Top);
+        Call("UpdateTargeting", 0f);
+        Assert.AreEqual(far.gameObject, Get("attackTarget"));
     }
 
     [Test]
-    public void GrowthAndRepeatedMovementAgreeWithLinearNearestSearch()
+    public void RepeatedMovementAgreesWithBruteForceNearest()
     {
         var enemies = new List<Component>();
         var random = new System.Random(42);
         for (int i = 0; i < 75; i++) enemies.Add(CreateEnemy(i + 1));
         for (int round = 0; round < 20; round++)
         {
-            Component expected = null;
-            float nearest = float.PositiveInfinity;
             foreach (Component enemy in enemies)
-            {
                 enemy.transform.position = new Vector3((float)random.NextDouble() * 100, 0, 0);
-                float distance = enemy.transform.position.sqrMagnitude;
-                if (distance < nearest) { nearest = distance; expected = enemy; }
-            }
-            Call("RefreshPriorityQueue");
+            Refresh();
             Assert.AreEqual(75, Count);
-            Assert.AreEqual(expected, Top);
-            AssertHeap();
+            AssertTargetIsNearest(enemies);
+            AssertCandidates();
         }
     }
 }
